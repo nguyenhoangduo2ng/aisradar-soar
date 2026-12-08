@@ -22,7 +22,7 @@ Các tên biến được nội suy thêm trong ports, hostname hoặc volume c�
 
 ## 2. Frontend hiện tại
 
-- Framework: React SPA, dùng React Router v6. `frontend/package.json` khai báo `react` `^18.3.1` và `react-dom` `^18.2.0`; `frontend/package-lock.json` khóa cả hai ở `18.3.1`.
+- Framework: React SPA, dùng React Router v6. `frontend/package.json` khai báo khoảng phiên bản `react: ^18.3.1` (dòng 63) và `react-dom: ^18.2.0` (dòng 71). `frontend/package-lock.json` ghi phiên bản đã khóa/cài trong lockfile của cả `react` và `react-dom` là `18.3.1` (các mục `node_modules/react` dòng 16560-16561 và `node_modules/react-dom` dòng 16698-16699).
 - UI: có Material UI (`@mui/material`, `@mui/icons-material`, `@mui/styles`), RSuite, `styled-components`; workflow editor dùng Cytoscape và các plugin liên quan. Đây là thư viện đang được khai báo, không phải kết luận rằng mọi màn đều dùng chúng.
 - Build: Vite (`^5.4.2`), script `npm run build` chạy `vite build`, output vào `frontend/build` theo `frontend/vite.config.js`.
 - Docker build: `frontend/Dockerfile` dùng Node 23 làm build stage, cài dependency với `npm install --legacy-peer-deps`, rồi build SPA. Stage cuối dùng Nginx `1.29.3`, copy `build` vào `/usr/share/nginx/html`; `frontend/entrypoint.sh` dùng `envsubst` với `BACKEND_HOSTNAME` để tạo cấu hình Nginx lúc khởi động.
@@ -36,7 +36,7 @@ Nguồn: `frontend/package.json`, `frontend/package-lock.json`, `frontend/vite.c
 - Khi build/chạy Docker, `frontend/confd/templates/nginx.conf` proxy `/api/v1` và `/api/v2` tới `http://${BACKEND_HOSTNAME}:5001`; `frontend/entrypoint.sh` thay hostname lúc container khởi động. Vite dev proxy `/api` tới `http://localhost:5001`.
 - Các nhóm API được gọi thấy trong mã frontend (đây là nhóm đại diện, không phải kiểm kê đầy đủ):
   - Đăng nhập và phiên: `/api/v1/login`, `/api/v1/login/sso`, `/api/v1/getinfo` — `frontend/src/views/LoginPage.jsx`, `frontend/src/App.jsx`.
-  - Người dùng/tổ chức/cấu hình: `/api/v1/users/*`, `/api/v1/orgs/*`, `/api/v1/getsettings` — `frontend/src/views/SettingsPage.jsx`, `frontend/src/views/Admin2.jsx`.
+  - Người dùng/tổ chức/cấu hình/thông báo: `/api/v1/users/*`, `/api/v1/orgs/*`, `/api/v1/getsettings`, `/api/v1/users/notifications` — `frontend/src/views/SettingsPage.jsx`, `frontend/src/views/Admin2.jsx`, `frontend/src/App.jsx`.
   - Workflow, hook, thực thi và stream kết quả: `/api/v1/workflows/*`, `/api/v1/hooks/*`, `/api/v1/streams/results` — `frontend/src/views/Workflows.jsx`, `frontend/src/views/RunWorkflow.jsx`.
   - Ứng dụng tích hợp và xác thực ứng dụng: `/api/v1/apps/*`, `/api/v1/triggers/*` — `frontend/src/views/Apps2.jsx`, `frontend/src/views/SetAuthentication.jsx`.
   - Detection và file/rule: `/api/v1/detections/*`, `/api/v1/detection/*`, `/api/v1/files/*` — `frontend/src/views/DetectionExplorer.jsx`, `frontend/src/views/DetectionDashboard.jsx`.
@@ -62,7 +62,7 @@ Danh sách phản ánh route được khai báo trong `App.jsx`, không xác nh�
 
 ## 5. Đăng nhập và xác thực
 
-- `App.jsx` quản lý state `isLoggedIn` và dùng `react-cookie`. Hàm `checkLogin` gọi `GET /api/v1/getinfo` với `credentials: "include"`; nếu phản hồi báo thành công, frontend đặt trạng thái đăng nhập và cập nhật cookie từ danh sách cookie backend trả về.
+- `App.jsx` quản lý state `isLoggedIn` và dùng `react-cookie`. Hàm `checkLogin` gọi `GET /api/v1/getinfo` với `credentials: "include"` (`frontend/src/App.jsx`, dòng 223-230), tức fetch được cấu hình gửi credentials cùng request. Hàm `getUserNotifications` cũng dùng tùy chọn này cho request `GET /api/v1/users/notifications` (`frontend/src/App.jsx`, dòng 157-162). Nếu `/getinfo` báo thành công, frontend đặt trạng thái đăng nhập và cập nhật cookie từ danh sách cookie backend trả về.
 - `LoginPage.jsx` gọi `/api/v1/login` hoặc `/api/v1/login/sso` với `credentials: "include"`; sau phản hồi thành công, frontend đặt cookie được trả về. Có route MFA `/login/:key/mfa-setup`.
 - Ứng dụng có kiểm tra trạng thái đăng nhập và đưa người dùng chưa đăng nhập tới `/login` trong một số luồng ở `App.jsx`. Quy tắc bảo vệ đầy đủ cho từng route chưa xác minh.
 - Thuộc tính cookie cuối cùng (`HttpOnly`, `Secure`, `SameSite`, `Domain`, thời hạn) và chính sách CSRF của backend **chưa xác minh**; không suy ra từ tên cookie hay code phía frontend.
