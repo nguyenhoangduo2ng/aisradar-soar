@@ -35,6 +35,7 @@ type PageState =
       hasWorkflowName: boolean;
       executions: WorkflowExecution[];
       droppedEntries: number;
+      diagnostics: string[];
     }
   | { status: "error"; reason: "request" | "format" };
 
@@ -190,6 +191,7 @@ export function ExecutionsPage({
             hasWorkflowName: name !== null,
             executions: parsed.executions,
             droppedEntries: parsed.droppedEntries,
+            diagnostics: parsed.diagnostics,
           });
         }
       } catch (error) {
@@ -502,6 +504,9 @@ export function ExecutionsPage({
         <p className="text-sm text-muted-foreground">
           {t("droppedRunEntries")}: {page.droppedEntries}
         </p>
+      )}
+      {page.diagnostics.length > 0 && (
+        <p className="text-sm text-muted-foreground">{page.diagnostics.join("; ")}</p>
       )}
 
       {executionId ? (

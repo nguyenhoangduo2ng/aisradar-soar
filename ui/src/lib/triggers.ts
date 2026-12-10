@@ -1,3 +1,5 @@
+import { describeObjectShape } from "@/lib/shape";
+
 export type TriggerRow = {
   name: string;
   workflow: string;
@@ -30,17 +32,20 @@ function getMaskedUrl(value: unknown): string | undefined {
   return url ? `…${url.slice(-4)}` : undefined;
 }
 
-function parseRows(value: unknown, key: "webhooks" | "schedules") {
-  if (!isRecord(value)) {
-    throw new TriggersFormatError();
-  }
-
+function parseRows(value: Record<string, unknown>, key: "webhooks" | "schedules") {
   const entries = value[key];
   if (entries === undefined || entries === null) {
-    return { rows: [] as TriggerRow[], droppedEntries: 0 };
+    return { rows: [] as TriggerRow[], droppedEntries: 0, diagnostic: null };
+  }
+  if (isRecord(entries)) {
+    return {
+      rows: [] as TriggerRow[],
+      droppedEntries: 0,
+      diagnostic: describeObjectShape(key, entries),
+    };
   }
   if (!Array.isArray(entries)) {
-    return { rows: [] as TriggerRow[], droppedEntries: 1 };
+    return { rows: [] as TriggerRow[], droppedEntries: 1, diagnostic: null };
   }
 
   const rows: TriggerRow[] = [];
@@ -81,7 +86,7 @@ function parseRows(value: unknown, key: "webhooks" | "schedules") {
     rows.push(row);
   }
 
-  return { rows, droppedEntries };
+  return { rows, droppedEntries, diagnostic: null };
 }
 
 export function parseTriggers(value: unknown) {
@@ -95,5 +100,8 @@ export function parseTriggers(value: unknown) {
     schedules: schedules.rows,
     droppedWebhooks: webhooks.droppedEntries,
     droppedSchedules: schedules.droppedEntries,
+    diagnostics: [webhooks.diagnostic, schedules.diagnostic].filter(
+      (diagnostic): diagnostic is string => diagnostic !== null,
+    ),
   };
 }

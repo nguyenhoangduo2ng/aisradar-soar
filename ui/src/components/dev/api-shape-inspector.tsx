@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { fetchApiPayload } from "@/lib/api";
 import { dashboardEndpoints } from "@/lib/dashboard-api";
 import { useLocale } from "@/lib/i18n";
+import { describeObjectShape } from "@/lib/shape";
 
 type ShapeInfo = {
   endpoint: string;
@@ -99,9 +100,16 @@ function describeTriggersShape(payload: unknown) {
 
   for (const { key, allowed } of collections) {
     const entries = payload[key];
+    if (isRecord(entries)) {
+      parts.push(describeObjectShape(key, entries));
+      continue;
+    }
     if (!Array.isArray(entries)) {
       continue;
     }
+    parts.push(
+      `${key}: array, độ dài ${entries.length}, typeof phần tử đầu: ${typeof entries[0]}`,
+    );
     const entry = entries.find(isRecord);
     if (!entry) {
       continue;

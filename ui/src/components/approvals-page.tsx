@@ -19,10 +19,19 @@ import { useLocale } from "@/lib/i18n";
 
 type ApprovalState =
   | { status: "loading" }
-  | { status: "ready"; approvals: WaitingApproval[] }
+  | {
+      status: "ready";
+      approvals: WaitingApproval[];
+      unreadableWorkflows: number;
+      diagnostics: string[];
+    }
   | { status: "error"; kind: "load" | "format" };
 
-async function loadApprovals(): Promise<WaitingApproval[]> {
+async function loadApprovals(): Promise<{
+  approvals: WaitingApproval[];
+  unreadableWorkflows: number;
+  diagnostics: string[];
+}> {
   const workflowResponse = await fetchApiPayload("/api/v1/workflows", { method: "GET" });
   if (workflowResponse.response.status === 401) {
     throw new ApprovalsUnauthorizedError();
@@ -31,12 +40,15 @@ async function loadApprovals(): Promise<WaitingApproval[]> {
     throw new Error("Unable to load workflows.");
   }
 
-  const workflows = parseApprovalWorkflows(workflowResponse.payload);
+  const parsedWorkflows = parseApprovalWorkflows(workflowResponse.payload);
+  const workflows = parsedWorkflows.workflows;
   const approvalsByWorkflow: WaitingApproval[][] = Array.from(
     { length: workflows.length },
     () => [],
   );
   let nextIndex = 0;
+  let unreadableWorkflows = parsedWorkflows.unreadableWorkflows;
+  const diagnostics: string[] = [];
   let stopped = false;
   let failure: Error | null = null;
 
@@ -59,13 +71,20 @@ async function loadApprovals(): Promise<WaitingApproval[]> {
         if (!response.ok) {
           throw new Error("Unable to load executions.");
         }
-        approvalsByWorkflow[index] = parseWaitingApprovals(payload, workflow);
+        const parsed = parseWaitingApprovals(payload, workflow);
+        if (parsed.unreadable) {
+          unreadableWorkflows += 1;
+          diagnostics.push(...parsed.diagnostics);
+          continue;
+        }
+        approvalsByWorkflow[index] = parsed.approvals;
       } catch (error) {
-        stopped = true;
-        failure =
-          error instanceof ApprovalsUnauthorizedError || error instanceof ApprovalsFormatError
-            ? error
-            : new Error("Unable to load approvals.");
+        if (error instanceof ApprovalsUnauthorizedError) {
+          stopped = true;
+          failure = error;
+        } else {
+          unreadableWorkflows += 1;
+        }
       }
     }
   }
@@ -76,7 +95,11 @@ async function loadApprovals(): Promise<WaitingApproval[]> {
   if (failure) {
     throw failure;
   }
-  return approvalsByWorkflow.flat();
+  return {
+    approvals: approvalsByWorkflow.flat(),
+    unreadableWorkflows,
+    diagnostics,
+  };
 }
 
 function formatStartedAt(value: string | number | null, locale: string) {
@@ -98,9 +121,9 @@ export function ApprovalsPage() {
 
     async function load() {
       try {
-        const approvals = await loadApprovals();
+        const result = await loadApprovals();
         if (active) {
-          setState({ status: "ready", approvals });
+          setState({ status: "ready", ...result });
         }
       } catch (error) {
         if (error instanceof ApprovalsUnauthorizedError) {
@@ -155,12 +178,21 @@ export function ApprovalsPage() {
         </div>
       )}
       {state.status === "ready" && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("approvalsTitle")}</CardTitle>
-            <CardDescription>{state.approvals.length}</CardDescription>
-          </CardHeader>
-          <CardContent>
+        <>
+          {state.unreadableWorkflows > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t("unreadableWorkflows").replace("{count}", String(state.unreadableWorkflows))}
+            </p>
+          )}
+          {state.diagnostics.length > 0 && (
+            <p className="text-sm text-muted-foreground">{state.diagnostics.join("; ")}</p>
+          )}
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("approvalsTitle")}</CardTitle>
+              <CardDescription>{state.approvals.length}</CardDescription>
+            </CardHeader>
+            <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -199,8 +231,9 @@ export function ApprovalsPage() {
                 )}
               </TableBody>
             </Table>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </>
       )}
     </section>
   );

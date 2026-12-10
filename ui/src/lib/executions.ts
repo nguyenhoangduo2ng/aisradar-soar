@@ -1,3 +1,5 @@
+import { describeObjectShape } from "@/lib/shape";
+
 export const EXECUTION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 
 export type ActionExecution = {
@@ -58,14 +60,14 @@ function resultText(value: unknown): string | null {
   return serialized ?? String(value);
 }
 
-function parseAction(value: unknown): ActionExecution {
+function parseAction(value: unknown, includeResultText: boolean): ActionExecution {
   if (!isRecord(value)) {
     return {
       name: null,
       status: null,
       startedAt: null,
       completedAt: null,
-      resultText: resultText(value),
+      resultText: includeResultText ? resultText(value) : null,
     };
   }
 
@@ -83,18 +85,40 @@ function parseAction(value: unknown): ActionExecution {
     status: typeof value.status === "string" ? value.status : null,
     startedAt: firstTimestamp(value, ["started_at", "start_time"]),
     completedAt: firstTimestamp(value, ["completed_at", "finished_at", "end_time"]),
-    resultText: resultText(value.result),
+    resultText: includeResultText ? resultText(value.result) : null,
   };
 }
 
-export function parseExecutionList(value: unknown) {
-  const rows = Array.isArray(value)
-    ? value
-    : isRecord(value) && Array.isArray(value.executions)
-      ? value.executions
-      : isRecord(value) && Array.isArray(value.runs)
-        ? value.runs
-        : null;
+export function parseExecutionList(
+  value: unknown,
+  options: { includeResultText?: boolean } = {},
+) {
+  const includeResultText = options.includeResultText ?? true;
+  let rows: unknown[] | null = Array.isArray(value) ? value : null;
+  const diagnostics: string[] = [];
+
+  if (value === null || value === undefined) {
+    rows = [];
+  } else if (isRecord(value)) {
+    for (const key of ["executions", "runs"] as const) {
+      const entries = value[key];
+      if (Array.isArray(entries)) {
+        rows = entries;
+        break;
+      }
+      if (isRecord(entries)) {
+        diagnostics.push(describeObjectShape(key, entries));
+        rows = [];
+        break;
+      }
+      if (entries !== undefined && entries !== null) {
+        throw new ExecutionsFormatError();
+      }
+      if (key === "runs" && (value.executions === null || value.executions === undefined)) {
+        rows = [];
+      }
+    }
+  }
 
   if (!rows) {
     throw new ExecutionsFormatError();
@@ -118,7 +142,9 @@ export function parseExecutionList(value: unknown) {
       status: row.status,
       startedAt: firstTimestamp(row, ["started_at", "start_time", "created_at"]),
       completedAt: firstTimestamp(row, ["completed_at", "finished_at", "end_time"]),
-      actions: Array.isArray(row.results) ? row.results.map(parseAction) : null,
+      actions: Array.isArray(row.results)
+        ? row.results.map((action) => parseAction(action, includeResultText))
+        : null,
     });
   }
 
@@ -132,7 +158,7 @@ export function parseExecutionList(value: unknown) {
     return right.startedAt - left.startedAt;
   });
 
-  return { executions: executions.slice(0, 50), droppedEntries };
+  return { executions: executions.slice(0, 50), droppedEntries, diagnostics };
 }
 
 const ACTIVE_STATUSES = new Set([

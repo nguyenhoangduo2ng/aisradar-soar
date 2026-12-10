@@ -17,6 +17,7 @@ type TriggerState =
       schedules: TriggerRow[];
       droppedWebhooks: number;
       droppedSchedules: number;
+      diagnostics: string[];
     }
   | { status: "error"; kind: "load" | "format" };
 
@@ -149,6 +150,9 @@ export function TriggersPage() {
             <p className="text-xs text-muted-foreground">
               {t("droppedTriggerEntries")}: {state.droppedWebhooks + state.droppedSchedules}
             </p>
+          )}
+          {state.diagnostics.length > 0 && (
+            <p className="text-xs text-muted-foreground">{state.diagnostics.join("; ")}</p>
           )}
           <Card>
             <CardHeader>
