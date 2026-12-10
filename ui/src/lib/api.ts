@@ -4,10 +4,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export async function fetchApi(
+export async function fetchApiPayload(
   path: string,
   init?: RequestInit,
-): Promise<{ response: Response; body: ApiBody }> {
+): Promise<{ response: Response; payload: unknown }> {
   const response = await fetch(path, {
     ...init,
     credentials: "include",
@@ -23,6 +23,14 @@ export async function fetchApi(
     }
   }
 
+  return { response, payload };
+}
+
+export async function fetchApi(
+  path: string,
+  init?: RequestInit,
+): Promise<{ response: Response; body: ApiBody }> {
+  const { response, payload } = await fetchApiPayload(path, init);
   const body = isRecord(payload) ? payload : null;
 
   return { response, body };
