@@ -31,72 +31,29 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLocale } from "@/lib/i18n";
-import { dashboardEndpoints } from "@/lib/dashboard-api";
+import {
+  DashboardFormatError,
+  dashboardEndpoints,
+  parseExecutionEntries,
+  parseStatsTotal,
+} from "@/lib/dashboard-api";
 import { fetchApiPayload } from "@/lib/api";
 
-type Execution = { timestamp: number };
 type DashboardData = {
   executionsTotal: number | null;
   successfulExecutions: number | null;
   workflowCount: number;
   appCount: number;
-  executions: Execution[];
+  executions: { date: number; value: number }[];
+  droppedEntries: number;
 };
 type RequestState =
   | { status: "loading" }
   | { status: "ready"; data: DashboardData }
   | { status: "error"; reason: "request" | "format" };
 
-class DashboardFormatError extends Error {}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function parseTotal(value: unknown): number | null {
-  if (!isRecord(value)) {
-    throw new DashboardFormatError();
-  }
-  if ("data" in value && !Array.isArray(value.data)) {
-    throw new DashboardFormatError();
-  }
-  if (!("total" in value)) {
-    if (!("data" in value)) {
-      throw new DashboardFormatError();
-    }
-    return null;
-  }
-  if (typeof value.total !== "number" || !Number.isFinite(value.total)) {
-    throw new DashboardFormatError();
-  }
-  return value.total;
-}
-
-function parseExecutions(value: unknown): Execution[] {
-  if (!isRecord(value)) {
-    throw new DashboardFormatError();
-  }
-  if (!("data" in value)) {
-    if (!("total" in value)) {
-      throw new DashboardFormatError();
-    }
-    return [];
-  }
-  if (!Array.isArray(value.data)) {
-    throw new DashboardFormatError();
-  }
-
-  return value.data.map((item): Execution => {
-    if (
-      !isRecord(item) ||
-      typeof item.timestamp !== "number" ||
-      !Number.isFinite(item.timestamp) ||
-      !Number.isFinite(new Date(item.timestamp * 1000).getTime())
-    ) {
-      throw new DashboardFormatError();
-    }
-    return { timestamp: item.timestamp };
-  });
 }
 
 function parseCollection(value: unknown): Record<string, unknown>[] {
@@ -106,39 +63,8 @@ function parseCollection(value: unknown): Record<string, unknown>[] {
   return value;
 }
 
-function getDailyExecutions(executions: Execution[], locale: string) {
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-  const counts = new Map<string, number>();
-
-  for (const { timestamp } of executions) {
-    const date = new Date(timestamp * 1000);
-    if (date >= start && date <= now) {
-      const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
-
-  if (counts.size === 0) {
-    return [];
-  }
-
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-    return {
-      day: new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric" }).format(date),
-      count: counts.get(key) ?? 0,
-    };
-  });
-}
-
-function formatTimestamp(timestamp: number, locale: string) {
-  return new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(timestamp * 1000));
+function formatExecutionDate(date: number, locale: string) {
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(new Date(date));
 }
 
 function DashboardSkeleton({ label }: { label: string }) {
@@ -203,14 +129,16 @@ export function DashboardPanel() {
 
         const [executions, successfulExecutions, workflows, apps] = responses;
         try {
+          const parsedExecutions = parseExecutionEntries(executions.payload);
           setState({
             status: "ready",
             data: {
-              executionsTotal: parseTotal(executions.payload),
-              successfulExecutions: parseTotal(successfulExecutions.payload),
+              executionsTotal: parseStatsTotal(executions.payload),
+              successfulExecutions: parseStatsTotal(successfulExecutions.payload),
               workflowCount: parseCollection(workflows.payload).length,
               appCount: parseCollection(apps.payload).length,
-              executions: parseExecutions(executions.payload),
+              executions: parsedExecutions.entries,
+              droppedEntries: parsedExecutions.droppedEntries,
             },
           });
         } catch (error) {
@@ -229,12 +157,22 @@ export function DashboardPanel() {
     void loadDashboard();
   }, [attempt, loadDashboard]);
 
-  const chartData = useMemo(
+  const sortedExecutions = useMemo(
     () =>
       state.status === "ready"
-        ? getDailyExecutions(state.data.executions, locale)
+        ? [...state.data.executions].sort((left, right) => left.date - right.date)
         : [],
-    [locale, state],
+    [state],
+  );
+  const chartData = useMemo(
+    () =>
+      sortedExecutions.slice(-30).map(({ date, value }) => ({
+        day: new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(
+          new Date(date),
+        ),
+        count: value,
+      })),
+    [locale, sortedExecutions],
   );
 
   if (state.status === "loading") {
@@ -289,10 +227,10 @@ export function DashboardPanel() {
     },
   ];
 
-  const latestExecutions = [...state.data.executions]
-    .sort((left, right) => right.timestamp - left.timestamp)
-    .slice(0, 10);
+  const latestExecutions = sortedExecutions.slice(-7);
   const numberFormat = new Intl.NumberFormat(locale);
+  const allExecutionsAreZero =
+    state.data.executions.length > 0 && state.data.executions.every(({ value }) => value === 0);
 
   return (
     <div className="space-y-6">
@@ -329,67 +267,79 @@ export function DashboardPanel() {
                 {t("noChartData")}
               </p>
             ) : (
-              <div className="h-64 w-full" role="img" aria-label={t("executionsByDay")}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
-                    <XAxis
-                      dataKey="day"
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                      axisLine={{ stroke: "var(--border)" }}
-                      tickLine={false}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "var(--card)",
-                        borderColor: "var(--border)",
-                        borderRadius: "var(--radius)",
-                        color: "var(--card-foreground)",
-                      }}
-                      labelStyle={{ color: "var(--muted-foreground)" }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="count"
-                      name={t("metricExecutions")}
-                      stroke="var(--primary)"
-                      strokeWidth={2}
-                      dot={{ fill: "var(--primary)", strokeWidth: 0, r: 3 }}
-                      activeDot={{ r: 5 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </div>
+              <>
+                <div className="h-64 w-full" role="img" aria-label={t("executionsByDay")}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={chartData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+                      <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" />
+                      <XAxis
+                        dataKey="day"
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                        axisLine={{ stroke: "var(--border)" }}
+                        tickLine={false}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "var(--card)",
+                          borderColor: "var(--border)",
+                          borderRadius: "var(--radius)",
+                          color: "var(--card-foreground)",
+                        }}
+                        labelStyle={{ color: "var(--muted-foreground)" }}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="count"
+                        name={t("metricExecutions")}
+                        stroke="var(--primary)"
+                        strokeWidth={2}
+                        dot={{ fill: "var(--primary)", strokeWidth: 0, r: 3 }}
+                        activeDot={{ r: 5 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+                {allExecutionsAreZero && (
+                  <p className="mt-2 text-sm text-muted-foreground">{t("zeroExecutionValues")}</p>
+                )}
+              </>
             )}
+            <p className="mt-2 text-sm text-muted-foreground">
+              {t("droppedExecutionEntries")}: {state.data.droppedEntries}
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
-            <CardTitle>{t("recentExecutions")}</CardTitle>
+            <CardTitle>{t("recentExecutionDays")}</CardTitle>
           </CardHeader>
           <CardContent>
             {latestExecutions.length === 0 ? (
-              <p className="grid h-64 place-items-center text-sm text-muted-foreground">
-                {t("noRecentExecutions")}
+              <p className="text-sm text-muted-foreground">
+                {t("noExecutionEntries")}
               </p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t("executionTimestamp")}</TableHead>
+                    <TableHead>{t("executionDate")}</TableHead>
+                    <TableHead className="text-right">{t("executionCount")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {latestExecutions.map(({ timestamp }, index) => (
-                    <TableRow key={`${timestamp}-${index}`}>
-                      <TableCell>{formatTimestamp(timestamp, locale)}</TableCell>
+                  {latestExecutions.map(({ date, value }, index) => (
+                    <TableRow key={`${date}-${index}`}>
+                      <TableCell>{formatExecutionDate(date, locale)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {numberFormat.format(value)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

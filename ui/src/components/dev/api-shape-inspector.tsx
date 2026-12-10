@@ -57,6 +57,13 @@ function describeShape(payload: unknown) {
         return `${field}: object; record fields: ${fieldNames(firstRecord)}`;
       }
     }
+    if (field === "entries" && Array.isArray(value)) {
+      const firstEntry = isRecord(value[0]) ? value[0] : {};
+      const entryTypes = ["key", "value", "date"]
+        .map((entryField) => `${entryField}: ${typeof firstEntry[entryField]}`)
+        .join(", ");
+      return `${field}: array (${value.length}); item fields: ${fieldNames(value.find(isRecord))}; entries[0] types: ${entryTypes}`;
+    }
     if (Array.isArray(value)) {
       return `${field}: array (${value.length}); item fields: ${fieldNames(value.find(isRecord))}`;
     }
