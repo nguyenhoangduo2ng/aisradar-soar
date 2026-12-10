@@ -29,6 +29,7 @@ Môi trường: Ubuntu (WSL2) trên Windows 11, Docker Desktop. Chạy mọi l�
 8. Không xóa hoặc sửa file LICENSE, NOTICE và các thông báo bản quyền trong repo.
 9. Gói ARTEX ở ~/ref chỉ để đọc. Chưa copy bất kỳ file nào vào repo cho đến khi tôi ra lệnh.
 10. Báo cáo trung thực: chỉ nói đã kiểm tra khi đã chạy lệnh và có kết quả thật. Nêu rõ phần chưa kiểm tra. Mỗi lần dừng chờ tôi, tóm tắt tối đa 10 dòng.
+11. Ngôn ngữ: luôn trả lời, báo cáo và viết tài liệu bằng TIẾNG VIỆT, giữ nguyên thuật ngữ kỹ thuật và tên lệnh bằng tiếng Anh. Chuỗi giao diện chỉ dùng tiếng Việt và tiếng Anh. Không dùng ngôn ngữ nào khác.
 
 ## Trước khi commit
 Chạy typecheck, lint, build của phần đã sửa (ui/ khi có). Chạy git status để chắc không có file lạ hoặc dữ liệu chạy thử.
