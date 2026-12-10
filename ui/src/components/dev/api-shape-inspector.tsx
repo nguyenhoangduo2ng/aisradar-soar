@@ -16,117 +16,102 @@ type InspectorState =
   | { status: "ready"; shapes: ShapeInfo[] }
   | { status: "error" };
 
-const endpointEntries = Object.values(dashboardEndpoints);
+const triggersEndpoint = "/api/v1/triggers";
+const endpointEntries = [...Object.values(dashboardEndpoints), triggersEndpoint];
+const safeShapeFields = [
+  "success",
+  "key",
+  "total",
+  "available_keys",
+  "entries",
+  "value",
+  "date",
+  "id",
+  "name",
+  "status",
+  "tags",
+  "updated_at",
+  "workflow_id",
+  "workflow",
+  "environment",
+  "info",
+  "url",
+  "frequency",
+  "seconds",
+  "webhooks",
+  "schedules",
+  "apps",
+  "type",
+  "description",
+  "execution_id",
+  "started_at",
+  "results",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function scalarType(value: unknown) {
-  if (value === null) {
-    return "null";
+function safeFieldTypes(value: unknown, allowedFields: readonly string[] = safeShapeFields) {
+  if (!isRecord(value)) {
+    return "none";
   }
-  if (Array.isArray(value)) {
-    return `array (${value.length})`;
-  }
-  if (isRecord(value)) {
-    return "object";
-  }
-  return typeof value;
-}
-
-function fieldNames(value: unknown) {
-  return isRecord(value) ? Object.keys(value).join(", ") || "none" : "none";
+  const fields = allowedFields
+    .filter((field) => Object.hasOwn(value, field))
+    .map((field) => `${field}: ${typeof value[field]}`);
+  return fields.join("; ") || "none";
 }
 
 function describeShape(payload: unknown) {
   if (Array.isArray(payload)) {
-    return `array (${payload.length}); item fields: ${fieldNames(payload.find(isRecord))}`;
+    return `typeof: object; item fields: ${safeFieldTypes(payload.find(isRecord))}`;
   }
   if (!isRecord(payload)) {
-    return scalarType(payload);
+    return `typeof: ${typeof payload}`;
   }
 
-  const fields = Object.entries(payload).map(([field, value]) => {
-    if (field === "data") {
-      if (Array.isArray(value)) {
-        return `${field}: array (${value.length}); item fields: ${fieldNames(value.find(isRecord))}`;
-      }
-      if (isRecord(value)) {
-        const firstRecord = Object.values(value).find(isRecord);
-        return `${field}: object; record fields: ${fieldNames(firstRecord)}`;
-      }
-    }
-    if (field === "entries" && Array.isArray(value)) {
-      const firstEntry = isRecord(value[0]) ? value[0] : {};
-      const entryTypes = ["key", "value", "date"]
-        .map((entryField) => `${entryField}: ${typeof firstEntry[entryField]}`)
-        .join(", ");
-      return `${field}: array (${value.length}); item fields: ${fieldNames(value.find(isRecord))}; entries[0] types: ${entryTypes}`;
-    }
-    if (Array.isArray(value)) {
-      return `${field}: array (${value.length}); item fields: ${fieldNames(value.find(isRecord))}`;
-    }
-    if (isRecord(value)) {
-      return `${field}: object; fields: ${fieldNames(value)}`;
-    }
-    return `${field}: ${scalarType(value)}`;
-  });
-
-  return `object; ${fields.join("; ") || "fields: none"}`;
+  const parts = [`typeof: object; fields: ${safeFieldTypes(payload)}`];
+  if (Array.isArray(payload.entries)) {
+    parts.push(`entries item fields: ${safeFieldTypes(payload.entries.find(isRecord), ["key", "value", "date"])}`);
+  }
+  return parts.join("; ");
 }
 
-function describeWorkflowFieldTypes(payload: unknown) {
-  if (!Array.isArray(payload) || !isRecord(payload[0])) {
-    return "workflows[0]: unavailable";
+function describeTriggersShape(payload: unknown) {
+  if (!isRecord(payload)) {
+    return `typeof: ${typeof payload}`;
   }
 
-  const fieldTypes = Object.entries(payload[0]).map(
-    ([field, value]) => `${field}: ${typeof value}`,
-  );
-  return `workflows[0] field types: ${fieldTypes.join("; ") || "none"}`;
-}
+  const parts = [
+    `typeof: object; fields: ${safeFieldTypes(payload, ["success", "webhooks", "schedules"])}`,
+    "đã ẩn",
+  ];
+  const collections = [
+    {
+      key: "webhooks",
+      allowed: ["id", "name", "workflow_id", "environment", "status", "info", "url"],
+    },
+    {
+      key: "schedules",
+      allowed: ["id", "name", "workflow_id", "environment", "frequency", "seconds", "status"],
+    },
+  ] as const;
 
-function firstWorkflowId(payload: unknown) {
-  const firstWorkflow = Array.isArray(payload) ? payload[0] : null;
-  return (
-    isRecord(firstWorkflow) &&
-    typeof firstWorkflow.id === "string" &&
-    /^[A-Za-z0-9_-]{8,64}$/.test(firstWorkflow.id)
-  )
-    ? firstWorkflow.id
-    : null;
-}
-
-function fieldTypes(value: unknown) {
-  if (!isRecord(value)) {
-    return "unavailable";
+  for (const { key, allowed } of collections) {
+    const entries = payload[key];
+    if (!Array.isArray(entries)) {
+      continue;
+    }
+    const entry = entries.find(isRecord);
+    if (!entry) {
+      continue;
+    }
+    parts.push(`${key} item fields: ${safeFieldTypes(entry, allowed)}`);
+    if (key === "webhooks" && isRecord(entry.info)) {
+      parts.push(`webhooks info fields: ${safeFieldTypes(entry.info, ["url"])}`);
+    }
   }
-  const fields = Object.entries(value).map(([field, entry]) => `${field}: ${typeof entry}`);
-  return fields.join("; ") || "none";
-}
-
-function describeExecutionResponse(payload: unknown) {
-  const rows = Array.isArray(payload)
-    ? payload
-    : isRecord(payload) && Array.isArray(payload.executions)
-      ? payload.executions
-      : isRecord(payload) && Array.isArray(payload.runs)
-        ? payload.runs
-        : null;
-  const firstExecution = rows?.find(isRecord);
-  const firstAction = firstExecution && Array.isArray(firstExecution.results)
-    ? firstExecution.results.find(isRecord)
-    : null;
-  const responseFields = Array.isArray(payload)
-    ? "array"
-    : `object fields: ${fieldTypes(payload)}`;
-  return {
-    list: `${responseFields}; first item field types: ${fieldTypes(firstExecution)}`,
-    detail: firstExecution
-      ? `Execution field types: ${fieldTypes(firstExecution)}; first action field types: ${fieldTypes(firstAction)}`
-      : "No execution item was available to inspect.",
-  };
+  return parts.join("; ");
 }
 
 export function ApiShapeInspector() {
@@ -141,7 +126,7 @@ export function ApiShapeInspector() {
     async function inspect() {
       try {
         const responses = await Promise.all(
-          endpointEntries.map((endpoint) => fetchApiPayload(endpoint)),
+          endpointEntries.map((endpoint) => fetchApiPayload(endpoint, { method: "GET" })),
         );
         if (responses.some(({ response }) => response.status === 401)) {
           router.replace("/login");
@@ -153,46 +138,6 @@ export function ApiShapeInspector() {
           }
           return;
         }
-        const workflowsIndex = endpointEntries.indexOf(dashboardEndpoints.workflows);
-        const workflowId = firstWorkflowId(responses[workflowsIndex]?.payload);
-        let executionShapes: ShapeInfo[];
-        if (workflowId) {
-          const executionResponse = await fetchApiPayload(
-            `/api/v2/workflows/${encodeURIComponent(workflowId)}/executions`,
-          );
-          if (executionResponse.response.status === 401) {
-            router.replace("/login");
-            return;
-          }
-          if (!executionResponse.response.ok) {
-            if (active) {
-              setState({ status: "error" });
-            }
-            return;
-          }
-          const executionShape = describeExecutionResponse(executionResponse.payload);
-          executionShapes = [
-            {
-              endpoint: "GET /api/v2/workflows/{workflow_id}/executions",
-              description: executionShape.list,
-            },
-            {
-              endpoint: "First execution item (from the list response)",
-              description: executionShape.detail,
-            },
-          ];
-        } else {
-          executionShapes = [
-            {
-              endpoint: "GET /api/v2/workflows/{workflow_id}/executions",
-              description: "Unavailable: no valid ID was found on the first workflow.",
-            },
-            {
-              endpoint: "First execution item (from the list response)",
-              description: "Unavailable: no valid ID was found on the first workflow.",
-            },
-          ];
-        }
         if (active) {
           setState({
             status: "ready",
@@ -202,12 +147,11 @@ export function ApiShapeInspector() {
                 return {
                   endpoint,
                   description:
-                    endpoint === dashboardEndpoints.workflows
-                      ? `${describeShape(payload)}; ${describeWorkflowFieldTypes(payload)}`
+                    endpoint === triggersEndpoint
+                      ? describeTriggersShape(payload)
                       : describeShape(payload),
                 };
               }),
-              ...executionShapes,
             ],
           });
         }

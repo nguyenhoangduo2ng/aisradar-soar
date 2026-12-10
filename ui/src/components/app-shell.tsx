@@ -4,7 +4,16 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, GitBranch, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import {
+  Activity,
+  GitBranch,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  Webhook,
+  X,
+} from "lucide-react";
 import { usePathname } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +30,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const isWorkflowsPage = pathname.startsWith("/workflows");
+  const isTriggersPage = pathname === "/triggers";
+  const isApprovalsPage = pathname === "/approvals";
+  const isDashboardPage = pathname === "/dashboard" || pathname === "/";
 
   async function signOut() {
     if (isSigningOut) {
@@ -96,15 +108,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
           <Link
             href="/dashboard"
-            aria-current={!isWorkflowsPage ? "page" : undefined}
+            aria-current={isDashboardPage ? "page" : undefined}
             onClick={() => setMobileNavOpen(false)}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
-              !isWorkflowsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+              isDashboardPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
             }`}
           >
             <LayoutDashboard
               aria-hidden="true"
-              className={`size-[18px] ${!isWorkflowsPage ? "text-primary" : ""}`}
+              className={`size-[18px] ${isDashboardPage ? "text-primary" : ""}`}
             />
             {t("dashboard")}
           </Link>
@@ -121,6 +133,28 @@ export function AppShell({ children }: { children: ReactNode }) {
               className={`size-[18px] ${isWorkflowsPage ? "text-primary" : ""}`}
             />
             {t("workflowsTitle")}
+          </Link>
+          <Link
+            href="/triggers"
+            aria-current={isTriggersPage ? "page" : undefined}
+            onClick={() => setMobileNavOpen(false)}
+            className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isTriggersPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
+          >
+            <Webhook aria-hidden="true" className={`size-[18px] ${isTriggersPage ? "text-primary" : ""}`} />
+            {t("triggersTitle")}
+          </Link>
+          <Link
+            href="/approvals"
+            aria-current={isApprovalsPage ? "page" : undefined}
+            onClick={() => setMobileNavOpen(false)}
+            className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isApprovalsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
+          >
+            <ShieldCheck aria-hidden="true" className={`size-[18px] ${isApprovalsPage ? "text-primary" : ""}`} />
+            {t("approvalsTitle")}
           </Link>
         </div>
 
@@ -168,7 +202,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Button>
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold">
-              {isWorkflowsPage ? t("workflowsTitle") : t("dashboardTitle")}
+              {isWorkflowsPage
+                ? t("workflowsTitle")
+                : isTriggersPage
+                  ? t("triggersTitle")
+                  : isApprovalsPage
+                    ? t("approvalsTitle")
+                    : t("dashboardTitle")}
             </h1>
             <p className="hidden text-xs text-muted-foreground sm:block">{t("appName")}</p>
           </div>
