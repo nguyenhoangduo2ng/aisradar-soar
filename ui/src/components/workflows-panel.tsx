@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/table";
 import { fetchApiPayload, getApiMessage } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
+import { EXECUTION_ID_PATTERN } from "@/lib/executions";
 import {
   getLegacyWorkflowUrl,
   getWorkflowTimestamp,
@@ -463,19 +465,27 @@ export function WorkflowsPanel() {
                               <ArrowUpRight aria-hidden="true" className="size-4" />
                             </a>
                           )}
-                          {/^[A-Za-z0-9_-]{8,64}$/.test(workflow.id) && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label={`${t("deleteWorkflow")}: ${displayText(workflow.name, 80)}`}
-                              onClick={() => {
-                                setDeleteError(null);
-                                setDeleteTarget(workflow);
-                              }}
-                            >
-                              <Trash2 aria-hidden="true" className="text-destructive" />
-                            </Button>
+                          {EXECUTION_ID_PATTERN.test(workflow.id) && (
+                            <>
+                              <Link
+                                href={`/workflows/${encodeURIComponent(workflow.id)}/executions`}
+                                className="inline-flex h-8 items-center rounded-lg border border-border px-2.5 text-sm font-medium transition-colors hover:bg-muted"
+                              >
+                                {t("executionHistory")}
+                              </Link>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`${t("deleteWorkflow")}: ${displayText(workflow.name, 80)}`}
+                                onClick={() => {
+                                  setDeleteError(null);
+                                  setDeleteTarget(workflow);
+                                }}
+                              >
+                                <Trash2 aria-hidden="true" className="text-destructive" />
+                              </Button>
+                            </>
                           )}
                         </div>
                       </TableCell>

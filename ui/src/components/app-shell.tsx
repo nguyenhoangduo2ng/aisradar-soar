@@ -20,7 +20,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
-  const isWorkflowsPage = pathname === "/workflows";
+  const isWorkflowsPage = pathname.startsWith("/workflows");
 
   async function signOut() {
     if (isSigningOut) {

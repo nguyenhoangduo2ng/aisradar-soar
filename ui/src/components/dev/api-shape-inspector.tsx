@@ -87,6 +87,48 @@ function describeWorkflowFieldTypes(payload: unknown) {
   return `workflows[0] field types: ${fieldTypes.join("; ") || "none"}`;
 }
 
+function firstWorkflowId(payload: unknown) {
+  const firstWorkflow = Array.isArray(payload) ? payload[0] : null;
+  return (
+    isRecord(firstWorkflow) &&
+    typeof firstWorkflow.id === "string" &&
+    /^[A-Za-z0-9_-]{8,64}$/.test(firstWorkflow.id)
+  )
+    ? firstWorkflow.id
+    : null;
+}
+
+function fieldTypes(value: unknown) {
+  if (!isRecord(value)) {
+    return "unavailable";
+  }
+  const fields = Object.entries(value).map(([field, entry]) => `${field}: ${typeof entry}`);
+  return fields.join("; ") || "none";
+}
+
+function describeExecutionResponse(payload: unknown) {
+  const rows = Array.isArray(payload)
+    ? payload
+    : isRecord(payload) && Array.isArray(payload.executions)
+      ? payload.executions
+      : isRecord(payload) && Array.isArray(payload.runs)
+        ? payload.runs
+        : null;
+  const firstExecution = rows?.find(isRecord);
+  const firstAction = firstExecution && Array.isArray(firstExecution.results)
+    ? firstExecution.results.find(isRecord)
+    : null;
+  const responseFields = Array.isArray(payload)
+    ? "array"
+    : `object fields: ${fieldTypes(payload)}`;
+  return {
+    list: `${responseFields}; first item field types: ${fieldTypes(firstExecution)}`,
+    detail: firstExecution
+      ? `Execution field types: ${fieldTypes(firstExecution)}; first action field types: ${fieldTypes(firstAction)}`
+      : "No execution item was available to inspect.",
+  };
+}
+
 export function ApiShapeInspector() {
   const router = useRouter();
   const { t } = useLocale();
@@ -111,19 +153,62 @@ export function ApiShapeInspector() {
           }
           return;
         }
+        const workflowsIndex = endpointEntries.indexOf(dashboardEndpoints.workflows);
+        const workflowId = firstWorkflowId(responses[workflowsIndex]?.payload);
+        let executionShapes: ShapeInfo[];
+        if (workflowId) {
+          const executionResponse = await fetchApiPayload(
+            `/api/v2/workflows/${encodeURIComponent(workflowId)}/executions`,
+          );
+          if (executionResponse.response.status === 401) {
+            router.replace("/login");
+            return;
+          }
+          if (!executionResponse.response.ok) {
+            if (active) {
+              setState({ status: "error" });
+            }
+            return;
+          }
+          const executionShape = describeExecutionResponse(executionResponse.payload);
+          executionShapes = [
+            {
+              endpoint: "GET /api/v2/workflows/{workflow_id}/executions",
+              description: executionShape.list,
+            },
+            {
+              endpoint: "First execution item (from the list response)",
+              description: executionShape.detail,
+            },
+          ];
+        } else {
+          executionShapes = [
+            {
+              endpoint: "GET /api/v2/workflows/{workflow_id}/executions",
+              description: "Unavailable: no valid ID was found on the first workflow.",
+            },
+            {
+              endpoint: "First execution item (from the list response)",
+              description: "Unavailable: no valid ID was found on the first workflow.",
+            },
+          ];
+        }
         if (active) {
           setState({
             status: "ready",
-            shapes: responses.map(({ payload }, index) => {
-              const endpoint = endpointEntries[index];
-              return {
-                endpoint,
-                description:
-                  endpoint === dashboardEndpoints.workflows
-                    ? `${describeShape(payload)}; ${describeWorkflowFieldTypes(payload)}`
-                    : describeShape(payload),
-              };
-            }),
+            shapes: [
+              ...responses.map(({ payload }, index) => {
+                const endpoint = endpointEntries[index];
+                return {
+                  endpoint,
+                  description:
+                    endpoint === dashboardEndpoints.workflows
+                      ? `${describeShape(payload)}; ${describeWorkflowFieldTypes(payload)}`
+                      : describeShape(payload),
+                };
+              }),
+              ...executionShapes,
+            ],
           });
         }
       } catch {

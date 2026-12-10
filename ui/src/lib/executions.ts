@@ -1,0 +1,159 @@
+export const EXECUTION_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+export type ActionExecution = {
+  name: string | null;
+  status: string | null;
+  startedAt: number | null;
+  completedAt: number | null;
+  resultText: string | null;
+};
+
+export type WorkflowExecution = {
+  executionId: string;
+  status: string;
+  startedAt: number | null;
+  completedAt: number | null;
+  actions: ActionExecution[] | null;
+};
+
+export class ExecutionsFormatError extends Error {}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseTimestamp(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const timestamp = Math.abs(value) < 100_000_000_000 ? value * 1000 : value;
+    return Number.isFinite(new Date(timestamp).getTime()) ? timestamp : null;
+  }
+  if (typeof value === "string") {
+    const timestamp = Date.parse(value);
+    return Number.isFinite(timestamp) ? timestamp : null;
+  }
+  return null;
+}
+
+function firstTimestamp(
+  record: Record<string, unknown>,
+  keys: string[],
+): number | null {
+  for (const key of keys) {
+    const value = parseTimestamp(record[key]);
+    if (value !== null) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function resultText(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  const serialized = JSON.stringify(value);
+  return serialized ?? String(value);
+}
+
+function parseAction(value: unknown): ActionExecution {
+  if (!isRecord(value)) {
+    return {
+      name: null,
+      status: null,
+      startedAt: null,
+      completedAt: null,
+      resultText: resultText(value),
+    };
+  }
+
+  const action = isRecord(value.action) ? value.action : null;
+  const nameCandidates = [
+    value.name,
+    value.action_name,
+    value.app_name,
+    action?.name,
+  ];
+  const name = nameCandidates.find((candidate): candidate is string => typeof candidate === "string");
+
+  return {
+    name: name ?? null,
+    status: typeof value.status === "string" ? value.status : null,
+    startedAt: firstTimestamp(value, ["started_at", "start_time"]),
+    completedAt: firstTimestamp(value, ["completed_at", "finished_at", "end_time"]),
+    resultText: resultText(value.result),
+  };
+}
+
+export function parseExecutionList(value: unknown) {
+  const rows = Array.isArray(value)
+    ? value
+    : isRecord(value) && Array.isArray(value.executions)
+      ? value.executions
+      : isRecord(value) && Array.isArray(value.runs)
+        ? value.runs
+        : null;
+
+  if (!rows) {
+    throw new ExecutionsFormatError();
+  }
+
+  let droppedEntries = 0;
+  const executions: WorkflowExecution[] = [];
+  for (const row of rows) {
+    if (
+      !isRecord(row) ||
+      typeof row.execution_id !== "string" ||
+      !EXECUTION_ID_PATTERN.test(row.execution_id) ||
+      typeof row.status !== "string"
+    ) {
+      droppedEntries += 1;
+      continue;
+    }
+
+    executions.push({
+      executionId: row.execution_id,
+      status: row.status,
+      startedAt: firstTimestamp(row, ["started_at", "start_time", "created_at"]),
+      completedAt: firstTimestamp(row, ["completed_at", "finished_at", "end_time"]),
+      actions: Array.isArray(row.results) ? row.results.map(parseAction) : null,
+    });
+  }
+
+  executions.sort((left, right) => {
+    if (left.startedAt === null) {
+      return right.startedAt === null ? 0 : 1;
+    }
+    if (right.startedAt === null) {
+      return -1;
+    }
+    return right.startedAt - left.startedAt;
+  });
+
+  return { executions: executions.slice(0, 50), droppedEntries };
+}
+
+const ACTIVE_STATUSES = new Set([
+  "EXECUTING",
+  "RUNNING",
+  "WAITING",
+  "PENDING",
+  "STARTED",
+  "IN_PROGRESS",
+]);
+
+export function isExecutionRunning(status: string): boolean {
+  return ACTIVE_STATUSES.has(status.toUpperCase());
+}
+
+export function formatDuration(startedAt: number | null, completedAt: number | null): string | null {
+  if (startedAt === null || completedAt === null || completedAt < startedAt) {
+    return null;
+  }
+  const seconds = Math.floor((completedAt - startedAt) / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const remainder = seconds % 60;
+  return minutes > 0 ? `${minutes}m ${remainder}s` : `${remainder}s`;
+}
