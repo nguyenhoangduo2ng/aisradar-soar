@@ -56,7 +56,7 @@ function parseRows(value: Record<string, unknown>, key: "webhooks" | "schedules"
       continue;
     }
 
-    const name = optionalText(entry.name);
+    const name = optionalText(entry.name) || optionalText(entry.id);
     if (!name) {
       droppedEntries += 1;
       continue;

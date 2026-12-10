@@ -8,16 +8,15 @@
 
 ## Cấu trúc API
 
-`GET /api/v1/triggers` trả về object với các trường `webhooks` và `schedules`; hai trường này có thể là mảng, `null` hoặc vắng mặt. Khi khảo sát runtime, cả hai trường thực tế là object, không phải mảng; object webhook có các trường `id`, `environment`, `status` và `info.url`.
+`GET /api/v1/triggers` trả về object với các trường `webhooks` và `schedules`; hai trường này có thể là mảng, `null` hoặc vắng mặt. Theo quan sát runtime trên `/dev/api-shape`, `webhooks` là mảng; mỗi webhook có `id`, `environment`, `status` và `info.url`, không có `name` hay `workflow`. UI dùng `name` nếu có, nếu không dùng `id`; URL chỉ hiển thị dấu `…` kèm tối đa 4 ký tự cuối. Parser không đọc hoặc hiển thị khóa `auth`/`authorization`.
 
-Quan sát runtime trên trình duyệt: `webhooks` và `schedules` là object, không phải mảng; object webhook có các trường `id`, `environment`, `status`, `info.url`. Parser không suy diễn map object thành danh sách; trang hiển thị chẩn đoán cấu trúc và không đưa giá trị vào thông báo.
-
-Mô hình entry mảng dưới đây phản ánh các trường UI hiểu được, không phải mô tả response runtime đã quan sát:
+Mô hình entry dưới đây phản ánh cấu trúc webhook thật đã quan sát và các trường tùy chọn UI hiểu được:
 
 ```text
 {
   webhooks?: [{
-    name: string,
+    id: string,
+    name?: string,
     workflow_id?: string,
     workflow?: string,
     environment?: string,
@@ -26,7 +25,8 @@ Mô hình entry mảng dưới đây phản ánh các trường UI hiểu đư�
     url?: string
   }],
   schedules?: [{
-    name: string,
+    id?: string,
+    name?: string,
     workflow_id?: string,
     workflow?: string,
     environment?: string,
@@ -37,10 +37,11 @@ Mô hình entry mảng dưới đây phản ánh các trường UI hiểu đư�
 }
 ```
 
+- Với `schedules`, tên hiển thị cũng có thể fallback sang `id` khi thiếu `name`.
 - Route backend và danh sách hiện có: `backend/go-app/main.go:6727`, `frontend/src/views/Admin.jsx:864-886`.
 - Dạng URL webhook được UI upstream tham chiếu: `frontend/src/views/Workflows2.jsx:5753`; trường hiển thị webhook: `frontend/src/views/Admin.jsx:5061-5095`.
 - Schedule dùng `frequency` hoặc `seconds`, cùng workflow ID: `frontend/src/views/Admin.jsx:4918-4938`.
-- Nguyên nhân lỗi `/triggers`: trước sửa, `ui/src/lib/triggers.ts:42` kiểm tra `!Array.isArray(entries)` và tính mọi giá trị khác mảng thành một phần tử bị bỏ. Vì vậy object runtime tạo cảnh báo "Phần tử không hợp lệ đã bỏ: 1" dù chưa có danh sách trigger để đọc. Bản sửa coi object là dữ liệu sai hình dạng cần chẩn đoán, không tính là phần tử; `null`/vắng là danh sách rỗng. Chẩn đoán chỉ ghi kiểu và tối đa 10 tên khóa, mỗi tên tối đa 30 ký tự; khóa `auth`/`authorization` được ẩn.
+- Parser không suy diễn object thành danh sách; object sai hình dạng được chẩn đoán an toàn thay vì tính là phần tử bị bỏ; `null`/vắng là danh sách rỗng. Chẩn đoán chỉ ghi kiểu và tối đa 10 tên khóa, mỗi tên tối đa 30 ký tự; khóa `auth`/`authorization` được ẩn.
 - Trang `/triggers` dùng các cột tên, workflow, môi trường, trạng thái, URL che hoặc tần suất: `ui/src/components/triggers-page.tsx:27-194`. URL chỉ hiện dấu `…` kèm tối đa 4 ký tự cuối (`ui/src/lib/triggers.ts:20-30`); mọi ô văn bản được cắt ngắn.
 
 ## Hàng chờ duyệt
