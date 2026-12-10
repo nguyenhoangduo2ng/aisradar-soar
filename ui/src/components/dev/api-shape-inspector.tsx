@@ -76,6 +76,17 @@ function describeShape(payload: unknown) {
   return `object; ${fields.join("; ") || "fields: none"}`;
 }
 
+function describeWorkflowFieldTypes(payload: unknown) {
+  if (!Array.isArray(payload) || !isRecord(payload[0])) {
+    return "workflows[0]: unavailable";
+  }
+
+  const fieldTypes = Object.entries(payload[0]).map(
+    ([field, value]) => `${field}: ${typeof value}`,
+  );
+  return `workflows[0] field types: ${fieldTypes.join("; ") || "none"}`;
+}
+
 export function ApiShapeInspector() {
   const router = useRouter();
   const { t } = useLocale();
@@ -103,10 +114,16 @@ export function ApiShapeInspector() {
         if (active) {
           setState({
             status: "ready",
-            shapes: responses.map(({ payload }, index) => ({
-              endpoint: endpointEntries[index],
-              description: describeShape(payload),
-            })),
+            shapes: responses.map(({ payload }, index) => {
+              const endpoint = endpointEntries[index];
+              return {
+                endpoint,
+                description:
+                  endpoint === dashboardEndpoints.workflows
+                    ? `${describeShape(payload)}; ${describeWorkflowFieldTypes(payload)}`
+                    : describeShape(payload),
+              };
+            }),
           });
         }
       } catch {

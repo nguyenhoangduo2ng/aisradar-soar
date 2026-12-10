@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import { Activity, GitBranch, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import { usePathname } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -14,10 +15,12 @@ import { fetchApi, requiresLogin } from "@/lib/api";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { t } = useLocale();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const isWorkflowsPage = pathname === "/workflows";
 
   async function signOut() {
     if (isSigningOut) {
@@ -93,12 +96,31 @@ export function AppShell({ children }: { children: ReactNode }) {
           </p>
           <Link
             href="/dashboard"
-            aria-current="page"
+            aria-current={!isWorkflowsPage ? "page" : undefined}
             onClick={() => setMobileNavOpen(false)}
-            className="flex items-center gap-3 rounded-lg bg-sidebar-accent px-3 py-2.5 text-sm font-medium text-sidebar-foreground"
+            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              !isWorkflowsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
           >
-            <LayoutDashboard aria-hidden="true" className="size-[18px] text-primary" />
+            <LayoutDashboard
+              aria-hidden="true"
+              className={`size-[18px] ${!isWorkflowsPage ? "text-primary" : ""}`}
+            />
             {t("dashboard")}
+          </Link>
+          <Link
+            href="/workflows"
+            aria-current={isWorkflowsPage ? "page" : undefined}
+            onClick={() => setMobileNavOpen(false)}
+            className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isWorkflowsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
+          >
+            <GitBranch
+              aria-hidden="true"
+              className={`size-[18px] ${isWorkflowsPage ? "text-primary" : ""}`}
+            />
+            {t("workflowsTitle")}
           </Link>
         </div>
 
@@ -145,7 +167,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu aria-hidden="true" />
           </Button>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">{t("dashboardTitle")}</h1>
+            <h1 className="truncate text-sm font-semibold">
+              {isWorkflowsPage ? t("workflowsTitle") : t("dashboardTitle")}
+            </h1>
             <p className="hidden text-xs text-muted-foreground sm:block">{t("appName")}</p>
           </div>
           <span className="ml-3 rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">

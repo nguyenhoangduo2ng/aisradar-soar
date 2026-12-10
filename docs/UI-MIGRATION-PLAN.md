@@ -50,6 +50,7 @@ Tạo một trang thử nghiệm tối thiểu trong `ui/`, không làm shell ha
 
 - Làm lại danh sách workflow, tìm kiếm/lọc và các thao tác được chủ dự án duyệt.
 - Workflow editor, editor code, debugger, chạy workflow và form vẫn dùng bản cũ qua proxy cùng origin. **Không viết lại editor.**
+- Nút mở editor trỏ tới UI cũ trong tab mới; giai đoạn đóng gói cần đưa đích/proxy về cùng origin.
 
 **Tiêu chí nghiệm thu đo được**
 
