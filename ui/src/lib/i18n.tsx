@@ -1,0 +1,164 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+
+export type Locale = "vi" | "en";
+
+const STORAGE_KEY = "aisradar.locale";
+const localeListeners = new Set<() => void>();
+let currentLocale: Locale = "vi";
+
+const messages = {
+  vi: {
+    appName: "AISRadar",
+    appDescription: "Không gian điều phối an ninh",
+    workspace: "Không gian làm việc",
+    dashboard: "Tổng quan",
+    preview: "Bản xem trước",
+    dashboardTitle: "Tổng quan",
+    dashboardPlaceholder: "Khu vực tổng quan sẽ được triển khai ở mốc tiếp theo.",
+    dashboardHint: "Khung ứng dụng đã sẵn sàng. Dữ liệu vận hành chưa được kết nối.",
+    language: "Ngôn ngữ",
+    themeLight: "Chuyển sang giao diện sáng",
+    themeDark: "Chuyển sang giao diện tối",
+    account: "Tài khoản",
+    signOut: "Đăng xuất",
+    signingOut: "Đang đăng xuất...",
+    openNavigation: "Mở điều hướng",
+    closeNavigation: "Đóng điều hướng",
+    signIn: "Đăng nhập",
+    signInTitle: "Chào mừng trở lại",
+    signInDescription: "Đăng nhập để tiếp tục tới không gian điều phối AISRadar.",
+    username: "Tên đăng nhập",
+    password: "Mật khẩu",
+    usernamePlaceholder: "Nhập tên đăng nhập",
+    passwordPlaceholder: "Nhập mật khẩu",
+    signInButton: "Đăng nhập",
+    signingIn: "Đang đăng nhập...",
+    sessionChecking: "Đang kiểm tra phiên đăng nhập...",
+    sessionUnavailable: "Không thể kiểm tra phiên. Hãy thử lại.",
+    retry: "Thử lại",
+    loginFailed: "Đăng nhập không thành công. Hãy kiểm tra thông tin và thử lại.",
+    connectionError: "Không thể kết nối tới dịch vụ. Hãy thử lại.",
+    requestFailed: "Đã xảy ra lỗi khi xử lý yêu cầu. Hãy thử lại.",
+    unsupportedAuth: "Chưa hỗ trợ ở bản này.",
+    logoutRequestFailed: "Không thể gửi yêu cầu đăng xuất.",
+    logoutUnconfirmed: "Chưa xác nhận được trạng thái đăng xuất. Phiên vẫn đang hoạt động.",
+    securityOperations: "Điều phối an ninh, rõ ràng và tập trung.",
+    securityOperationsDescription:
+      "Một không gian làm việc thống nhất cho đội ngũ vận hành an ninh.",
+    privacyNote: "Phiên đăng nhập được quản lý an toàn qua cookie của máy chủ.",
+  },
+  en: {
+    appName: "AISRadar",
+    appDescription: "Security operations workspace",
+    workspace: "Workspace",
+    dashboard: "Dashboard",
+    preview: "Preview",
+    dashboardTitle: "Dashboard",
+    dashboardPlaceholder: "The dashboard will be implemented in a later milestone.",
+    dashboardHint: "The application frame is ready. Operational data is not connected yet.",
+    language: "Language",
+    themeLight: "Switch to light theme",
+    themeDark: "Switch to dark theme",
+    account: "Account",
+    signOut: "Sign out",
+    signingOut: "Signing out...",
+    openNavigation: "Open navigation",
+    closeNavigation: "Close navigation",
+    signIn: "Sign in",
+    signInTitle: "Welcome back",
+    signInDescription: "Sign in to continue to your AISRadar workspace.",
+    username: "Username",
+    password: "Password",
+    usernamePlaceholder: "Enter your username",
+    passwordPlaceholder: "Enter your password",
+    signInButton: "Sign in",
+    signingIn: "Signing in...",
+    sessionChecking: "Checking your session...",
+    sessionUnavailable: "Unable to verify your session. Please try again.",
+    retry: "Try again",
+    loginFailed: "Sign in failed. Check your credentials and try again.",
+    connectionError: "Unable to connect to the service. Please try again.",
+    requestFailed: "The request could not be completed. Please try again.",
+    unsupportedAuth: "Not supported in this version yet.",
+    logoutRequestFailed: "Unable to send the sign-out request.",
+    logoutUnconfirmed: "Sign-out could not be confirmed. Your session is still active.",
+    securityOperations: "Security operations, clear and focused.",
+    securityOperationsDescription: "A unified workspace for security operations teams.",
+    privacyNote: "Your session is managed securely through server cookies.",
+  },
+} as const;
+
+export type MessageKey = keyof (typeof messages)["vi"];
+
+type LocaleContextValue = {
+  locale: Locale;
+  setLocale: (locale: Locale) => void;
+  t: (key: MessageKey) => string;
+};
+
+const LocaleContext = createContext<LocaleContextValue | null>(null);
+
+function subscribeToLocale(onChange: () => void) {
+  localeListeners.add(onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    localeListeners.delete(onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+function getLocaleSnapshot(): Locale {
+  try {
+    const savedLocale = window.localStorage.getItem(STORAGE_KEY);
+    if (savedLocale === "vi" || savedLocale === "en") {
+      currentLocale = savedLocale;
+    }
+  } catch (error) {
+    console.error("Unable to read the saved AISRadar language preference.", error);
+  }
+  return currentLocale;
+}
+
+function getServerLocaleSnapshot(): Locale {
+  return "vi";
+}
+
+export function LocaleProvider({ children }: { children: ReactNode }) {
+  const locale = useSyncExternalStore(subscribeToLocale, getLocaleSnapshot, getServerLocaleSnapshot);
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  const setLocale = useCallback((nextLocale: Locale) => {
+    currentLocale = nextLocale;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, nextLocale);
+    } catch (error) {
+      console.error("Unable to save the AISRadar language preference.", error);
+    }
+    localeListeners.forEach((listener) => listener());
+  }, []);
+
+  const value = useMemo<LocaleContextValue>(
+    () => ({
+      locale,
+      setLocale,
+      t: (key) => messages[locale][key],
+    }),
+    [locale, setLocale],
+  );
+
+  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
+}
+
+export function useLocale() {
+  const context = useContext(LocaleContext);
+  if (!context) {
+    throw new Error("useLocale must be used within LocaleProvider.");
+  }
+  return context;
+}
