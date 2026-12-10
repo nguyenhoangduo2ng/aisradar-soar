@@ -27,3 +27,9 @@ Cookie khác quan sát được trên 127.0.0.1: `drift_aid`, `driftt_aid` (khô
 - Hành vi khi phiên hết hạn thật phía máy chủ.
 - Hành vi cookie khi chạy sau HTTPS và reverse proxy.
 - Nguồn đặt cookie `__session` và nơi UI cũ tải mã Drift.
+
+## Bổ sung: kiểm tra bên thứ ba và nguồn gốc UI cũ
+- Gói JS của image giao diện đang chạy có mã dựng thẻ script tới js.driftt.com. Khi tải UI cũ (một trang, một lần), không thấy request nào tới Drift và không có tên miền nào khác 127.0.0.1. Mã nạp tồn tại nhưng không chạy trong thử nghiệm này; điều kiện kích hoạt chưa xác minh.
+- Cookie drift_aid và driftt_aid vẫn xuất hiện; thành phần đặt chúng chưa xác minh.
+- Giao diện mới không dùng widget bên thứ ba và sẽ có CSP chặn kết nối ngoài origin.
+- Image giao diện đang chạy build 2026-09-28; mã nguồn clone có commit 2026-11-18. Cần thử API thực tế thay vì chỉ đọc mã.
