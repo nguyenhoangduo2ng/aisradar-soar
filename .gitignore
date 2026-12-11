@@ -30,3 +30,7 @@ shuffle-database/performance_analyzer_enabled.conf
 shuffle-database/rca_enabled.conf
 
 #*/package-lock.json
+
+# AISRadar: runtime data (khong commit)
+shuffle-database/*
+!shuffle-database/README.md
