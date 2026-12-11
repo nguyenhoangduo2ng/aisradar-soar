@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Puzzle,
   ShieldCheck,
   Webhook,
   X,
@@ -32,6 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isWorkflowsPage = pathname.startsWith("/workflows");
   const isTriggersPage = pathname === "/triggers";
   const isApprovalsPage = pathname === "/approvals";
+  const isAppsPage = pathname.startsWith("/apps");
   const isDashboardPage = pathname === "/dashboard" || pathname === "/";
 
   async function signOut() {
@@ -156,6 +158,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <ShieldCheck aria-hidden="true" className={`size-[18px] ${isApprovalsPage ? "text-primary" : ""}`} />
             {t("approvalsTitle")}
           </Link>
+          <Link
+            href="/apps"
+            aria-current={isAppsPage ? "page" : undefined}
+            onClick={() => setMobileNavOpen(false)}
+            className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isAppsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
+          >
+            <Puzzle aria-hidden="true" className={`size-[18px] ${isAppsPage ? "text-primary" : ""}`} />
+            {t("appsTitle")}
+          </Link>
         </div>
 
         <div className="mt-auto border-t border-sidebar-border p-4">
@@ -208,6 +221,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   ? t("triggersTitle")
                   : isApprovalsPage
                     ? t("approvalsTitle")
+                    : isAppsPage
+                      ? t("appsTitle")
                     : t("dashboardTitle")}
             </h1>
             <p className="hidden text-xs text-muted-foreground sm:block">{t("appName")}</p>
