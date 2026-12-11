@@ -58,8 +58,8 @@ export function parseSettingsProfile(value: unknown): SettingsProfile {
   }
 
   const data = isRecord(value.data) ? value.data : value;
-  const activeOrg = parseOrganization(getField(data, "activeOrg", "ActiveOrg"));
-  const activeOrgRecord = getField(data, "activeOrg", "ActiveOrg");
+  const activeOrgRecord = getField(data, "active_org", "activeOrg", "ActiveOrg");
+  let activeOrg = parseOrganization(activeOrgRecord);
   const activeOrgRole = isRecord(activeOrgRecord)
     ? safeText(getField(activeOrgRecord, "role", "Role"), 80)
     : null;
@@ -70,6 +70,20 @@ export function parseSettingsProfile(value: unknown): SettingsProfile {
         .map(parseOrganization)
         .filter((org): org is SettingsOrganization => org !== null)
     : [];
+  if (!activeOrg) {
+    const orgId =
+      safeText(getField(data, "org_id", "orgId", "OrgId")) ??
+      (typeof activeOrgRecord === "string" ? safeText(activeOrgRecord) : null);
+    const orgValue = getField(data, "org", "Org");
+    const orgFallback = parseOrganization(orgValue);
+    const orgName = typeof orgValue === "string" ? safeText(orgValue, 120) : null;
+    activeOrg =
+      orgs.find((org) => org.id === orgId) ??
+      (orgFallback && (!orgId || orgFallback.id === orgId) ? orgFallback : null) ??
+      (orgId && orgName ? { id: orgId, name: orgName } : null) ??
+      orgs[0] ??
+      null;
+  }
   const role =
     safeText(getField(data, "role", "Role"), 80) ??
     activeOrgRole ??

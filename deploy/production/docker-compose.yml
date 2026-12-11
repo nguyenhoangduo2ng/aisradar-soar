@@ -1,0 +1,136 @@
+services:
+  aisradar-ui:
+    build:
+      context: ../../ui
+      dockerfile: ../deploy/hybrid/ui.Dockerfile
+      args:
+        BACKEND_URL: http://shuffle-backend:5001
+    image: aisradar-soar-ui:0.1.0
+    environment:
+      BACKEND_URL: http://shuffle-backend:5001
+    expose:
+      - "3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+  aisradar-gateway:
+    image: nginx:1.27-alpine
+    ports:
+      - "${AISRADAR_BIND_IP:-127.0.0.1}:${AISRADAR_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - aisradar-ui
+      - shuffle-backend
+      - shuffle-frontend
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+  shuffle-backend:
+    image: ghcr.io/shuffle/shuffle-backend:latest@sha256:6342d3996eb4cad2e927f9af756ba68ff00b9ca8fad26b9642c8bcb0acb21f69
+    hostname: shuffle-backend
+    environment:
+      SHUFFLE_OPENSEARCH_URL: https://shuffle-opensearch:9200
+      SHUFFLE_OPENSEARCH_USERNAME: admin
+      SHUFFLE_OPENSEARCH_PASSWORD: ${SHUFFLE_OPENSEARCH_PASSWORD:?Set SHUFFLE_OPENSEARCH_PASSWORD in deploy/production/.env}
+      SHUFFLE_FILE_LOCATION: /shuffle-files
+      SHUFFLE_APP_HOTLOAD_FOLDER: /shuffle-apps
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - shuffle-files:/shuffle-files
+      - shuffle-apps:/shuffle-apps
+    depends_on:
+      shuffle-opensearch:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+  shuffle-frontend:
+    image: ghcr.io/shuffle/shuffle-frontend:latest@sha256:18c504a45ce853387275f63170e7df662ec9a2b3dd0f56da7458fda22b7379e0
+    hostname: shuffle-frontend
+    environment:
+      BACKEND_HOSTNAME: shuffle-backend
+    depends_on:
+      - shuffle-backend
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+  shuffle-orborus:
+    image: ghcr.io/shuffle/shuffle-orborus:latest@sha256:5fed3672b8be2c9b6042eaa4da0d1fe321ab93ec9d0264b10e46560242ef2183
+    hostname: shuffle-orborus
+    environment:
+      SHUFFLE_APP_SDK_TIMEOUT: "300"
+      ENVIRONMENT_NAME: Shuffle
+      ORG_ID: Shuffle
+      BASE_URL: http://shuffle-backend:5001
+      DOCKER_API_VERSION: "1.44"
+      SHUFFLE_STATS_DISABLED: "true"
+      SHUFFLE_LOGS_DISABLED: "true"
+      SHUFFLE_SWARM_CONFIG: run
+      CLEANUP: "false"
+      SHUFFLE_WORKER_IMAGE: ghcr.io/shuffle/shuffle-worker:latest@sha256:784f80e55e8ede3191fcde48626d6186303f32cade73ce5c0ebe55cff0ae6be7
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - shuffle-backend
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+  shuffle-opensearch:
+    image: opensearchproject/opensearch:3.2.0@sha256:23297b8d8545e129dd58c254ed08d786dc552410ba772983ad2af31048d2f04b
+    hostname: shuffle-opensearch
+    environment:
+      OPENSEARCH_JAVA_OPTS: -Xms3072m -Xmx3072m
+      bootstrap.memory_lock: "true"
+      DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+      cluster.initial_master_nodes: shuffle-opensearch
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      cluster.name: shuffle-cluster
+      node.name: shuffle-opensearch
+      node.store.allow_mmap: "false"
+      discovery.seed_hosts: shuffle-opensearch
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${SHUFFLE_OPENSEARCH_PASSWORD:?Set SHUFFLE_OPENSEARCH_PASSWORD in deploy/production/.env}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - shuffle-database:/usr/share/opensearch/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl -kfsS -u "admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD}" "https://localhost:9200/_cluster/health?wait_for_status=yellow" >/dev/null'
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - aisradar-internal
+
+volumes:
+  shuffle-database:
+  shuffle-files:
+  shuffle-apps:
+
+networks:
+  aisradar-internal:
+    driver: bridge
