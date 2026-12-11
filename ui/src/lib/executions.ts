@@ -8,11 +8,13 @@ export type ActionExecution = {
   startedAt: number | null;
   completedAt: number | null;
   resultText: string | null;
+  waitingQuestion: string | null;
 };
 
 export type WorkflowExecution = {
   executionId: string;
   status: string;
+  authorization: string | null;
   startedAt: number | null;
   completedAt: number | null;
   actions: ActionExecution[] | null;
@@ -60,7 +62,29 @@ function resultText(value: unknown): string | null {
   return serialized ?? String(value);
 }
 
-function parseAction(value: unknown, includeResultText: boolean): ActionExecution {
+function waitingQuestion(value: unknown): string | null {
+  let result = value;
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result) as unknown;
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+      return null;
+    }
+  }
+  if (!isRecord(result) || typeof result.information !== "string") {
+    return null;
+  }
+  return result.information.trim().slice(0, 500) || null;
+}
+
+function parseAction(
+  value: unknown,
+  includeResultText: boolean,
+  includeWaitingQuestion: boolean,
+): ActionExecution {
   if (!isRecord(value)) {
     return {
       name: null,
@@ -68,6 +92,7 @@ function parseAction(value: unknown, includeResultText: boolean): ActionExecutio
       startedAt: null,
       completedAt: null,
       resultText: includeResultText ? resultText(value) : null,
+      waitingQuestion: null,
     };
   }
 
@@ -80,20 +105,31 @@ function parseAction(value: unknown, includeResultText: boolean): ActionExecutio
   ];
   const name = nameCandidates.find((candidate): candidate is string => typeof candidate === "string");
 
+  const status = typeof value.status === "string" ? value.status : null;
   return {
     name: name ?? null,
-    status: typeof value.status === "string" ? value.status : null,
+    status,
     startedAt: firstTimestamp(value, ["started_at", "start_time"]),
     completedAt: firstTimestamp(value, ["completed_at", "finished_at", "end_time"]),
     resultText: includeResultText ? resultText(value.result) : null,
+    waitingQuestion:
+      includeWaitingQuestion && status === "WAITING"
+        ? waitingQuestion(value.result)
+        : null,
   };
 }
 
 export function parseExecutionList(
   value: unknown,
-  options: { includeResultText?: boolean } = {},
+  options: {
+    includeResultText?: boolean;
+    includeAuthorization?: boolean;
+    includeWaitingQuestion?: boolean;
+  } = {},
 ) {
   const includeResultText = options.includeResultText ?? true;
+  const includeAuthorization = options.includeAuthorization ?? false;
+  const includeWaitingQuestion = options.includeWaitingQuestion ?? false;
   let rows: unknown[] | null = Array.isArray(value) ? value : null;
   const diagnostics: string[] = [];
 
@@ -140,10 +176,16 @@ export function parseExecutionList(
     executions.push({
       executionId: row.execution_id,
       status: row.status,
+      authorization:
+        includeAuthorization && typeof row.authorization === "string"
+          ? row.authorization
+          : null,
       startedAt: firstTimestamp(row, ["started_at", "start_time", "created_at"]),
       completedAt: firstTimestamp(row, ["completed_at", "finished_at", "end_time"]),
       actions: Array.isArray(row.results)
-        ? row.results.map((action) => parseAction(action, includeResultText))
+        ? row.results.map((action) =>
+            parseAction(action, includeResultText, includeWaitingQuestion),
+          )
         : null,
     });
   }

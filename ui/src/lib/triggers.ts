@@ -2,7 +2,9 @@ import { describeObjectShape } from "@/lib/shape";
 
 export type TriggerRow = {
   name: string;
+  id: string | null;
   workflow: string;
+  workflowId: string | null;
   environment: string;
   status: string;
   maskedUrl?: string;
@@ -63,11 +65,15 @@ function parseRows(value: Record<string, unknown>, key: "webhooks" | "schedules"
     }
 
     const workflow = optionalText(entry.workflow_id) || optionalText(entry.workflow);
+    const id = optionalText(entry.id);
+    const workflowId = optionalText(entry.workflow_id) || optionalText(entry.workflow);
     const environment = optionalText(entry.environment);
     const status = optionalText(entry.status);
     const row: TriggerRow = {
       name,
+      id: /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : null,
       workflow,
+      workflowId: /^[A-Za-z0-9_-]{8,64}$/.test(workflowId) ? workflowId : null,
       environment,
       status,
       frequency: "",

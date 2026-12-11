@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   ApprovalsFormatError,
@@ -13,9 +14,14 @@ import {
   parseWaitingApprovals,
   type WaitingApproval,
 } from "@/lib/approvals";
-import { fetchApiPayload } from "@/lib/api";
+import { fetchApiPayload, getApiMessage } from "@/lib/api";
 import { getWorkflowTimestamp } from "@/lib/workflows";
 import { useLocale } from "@/lib/i18n";
+
+type PendingDecision = {
+  approval: WaitingApproval;
+  answer: boolean;
+};
 
 type ApprovalState =
   | { status: "loading" }
@@ -115,6 +121,98 @@ export function ApprovalsPage() {
   const { locale, t } = useLocale();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<ApprovalState>({ status: "loading" });
+  const [pendingDecision, setPendingDecision] = useState<PendingDecision | null>(null);
+  const [note, setNote] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNeedsLegacyHint, setActionNeedsLegacyHint] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
+
+  async function submitDecision() {
+    if (!pendingDecision || actionLoading) {
+      return;
+    }
+
+    const { approval, answer } = pendingDecision;
+    const query = new URLSearchParams({
+      reference_execution: approval.executionId,
+      answer: String(answer),
+    });
+    if (approval.authorization) {
+      query.set("authorization", approval.authorization);
+    }
+    if (note.trim()) {
+      query.set("note", note.trim().slice(0, 300));
+    }
+
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const { response, payload } = await fetchApiPayload(
+        `/api/v1/workflows/${encodeURIComponent(approval.workflowId)}/run?${query.toString()}`,
+        { method: "GET" },
+      );
+      const payloadRecord =
+        typeof payload === "object" && payload !== null && !Array.isArray(payload)
+          ? (payload as Record<string, unknown>)
+          : null;
+      const responseMessage = getApiMessage(payloadRecord);
+      let safeResponseMessage = responseMessage;
+      if (safeResponseMessage && approval.authorization) {
+        const encodedAuthorization = new URLSearchParams({
+          authorization: approval.authorization,
+        })
+          .toString()
+          .slice("authorization=".length);
+        for (const marker of [
+          approval.authorization,
+          encodedAuthorization,
+        ]) {
+          safeResponseMessage = safeResponseMessage.split(marker).join("[redacted]");
+        }
+      }
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        !response.ok ||
+        payloadRecord?.success === false
+      ) {
+        setActionNeedsLegacyHint(
+          !approval.authorization &&
+            (response.status === 401 || response.status === 403),
+        );
+        setActionError(
+          safeResponseMessage ??
+            (response.status === 401 || response.status === 403
+              ? t("approvalAuthorizationError")
+              : t("approvalActionError")),
+        );
+        return;
+      }
+
+      setState((current) => {
+        if (current.status !== "ready") {
+          return current;
+        }
+        return {
+          ...current,
+          approvals: current.approvals.map((entry) =>
+            entry.workflowId === approval.workflowId &&
+            entry.executionId === approval.executionId
+              ? { ...entry, authorization: null }
+              : entry,
+          ),
+        };
+      });
+      setPendingDecision(null);
+      setNote("");
+      setState({ status: "loading" });
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : t("approvalActionError"));
+    } finally {
+      setActionLoading(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -212,13 +310,40 @@ export function ApprovalsPage() {
                       </TableCell>
                       <TableCell>{formatStartedAt(approval.startedAt, locale)}</TableCell>
                       <TableCell>
-                        <Link
-                          prefetch={false}
-                          className="font-medium text-primary underline-offset-4 hover:underline"
-                          href={`/workflows/${encodeURIComponent(approval.workflowId)}/executions/${encodeURIComponent(approval.executionId)}`}
-                        >
-                          {t("approvalDetails")}
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            prefetch={false}
+                            className="font-medium text-primary underline-offset-4 hover:underline"
+                            href={`/workflows/${encodeURIComponent(approval.workflowId)}/executions/${encodeURIComponent(approval.executionId)}`}
+                          >
+                            {t("approvalDetails")}
+                          </Link>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => {
+                              setActionError(null);
+                              setActionNeedsLegacyHint(false);
+                              setNote("");
+                              setPendingDecision({ approval, answer: true });
+                            }}
+                          >
+                            {t("approvalAccept")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => {
+                              setActionError(null);
+                              setActionNeedsLegacyHint(false);
+                              setNote("");
+                              setPendingDecision({ approval, answer: false });
+                            }}
+                          >
+                            {t("approvalReject")}
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
@@ -234,6 +359,90 @@ export function ApprovalsPage() {
             </CardContent>
           </Card>
         </>
+      )}
+      {pendingDecision && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="approval-confirm-title"
+            aria-describedby="approval-confirm-description"
+            className="w-full max-w-lg space-y-4 rounded-xl border border-border bg-background p-6 shadow-xl"
+          >
+            <div>
+              <h3 id="approval-confirm-title" className="text-lg font-semibold">
+                {pendingDecision.answer ? t("approvalAcceptTitle") : t("approvalRejectTitle")}
+              </h3>
+              <p id="approval-confirm-description" className="mt-2 text-sm text-muted-foreground">
+                {pendingDecision.approval.workflowName}
+              </p>
+            </div>
+            <p className="break-all text-sm">
+              <span className="font-medium">{t("approvalExecutionId")}: </span>
+              <span className="font-mono">{pendingDecision.approval.executionId}</span>
+            </p>
+            <div className="space-y-1">
+              <p className="text-sm font-medium">{t("approvalQuestion")}</p>
+              <p className="max-h-32 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-3 text-sm">
+                {pendingDecision.approval.question || t("approvalNoQuestion")}
+              </p>
+            </div>
+            <label className="block space-y-1 text-sm font-medium" htmlFor="approval-note">
+              {t("approvalNote")}
+              <textarea
+                id="approval-note"
+                value={note}
+                maxLength={300}
+                rows={3}
+                disabled={actionLoading}
+                onChange={(event) => setNote(event.target.value)}
+                className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm font-normal outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+              />
+            </label>
+            {actionError && (
+              <div role="alert" className="space-y-2 text-sm text-destructive">
+                <p>{actionError}</p>
+                {actionNeedsLegacyHint && (
+                  <p>
+                    {t("approvalLegacyHint")}{" "}
+                    <a
+                      className="font-medium underline"
+                      href={`/workflows/${encodeURIComponent(pendingDecision.approval.workflowId)}/run?reference_execution=${encodeURIComponent(pendingDecision.approval.executionId)}`}
+                    >
+                      {t("approvalLegacyLink")}
+                    </a>
+                  </p>
+                )}
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={actionLoading}
+                onClick={() => {
+                  setPendingDecision(null);
+                  setActionError(null);
+                  setActionNeedsLegacyHint(false);
+                }}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                type="button"
+                variant={pendingDecision.answer ? "default" : "destructive"}
+                disabled={actionLoading}
+                onClick={() => void submitDecision()}
+              >
+                {actionLoading
+                  ? t("approvalSubmitting")
+                  : pendingDecision.answer
+                    ? t("approvalAccept")
+                    : t("approvalReject")}
+              </Button>
+            </div>
+          </section>
+        </div>
       )}
     </section>
   );

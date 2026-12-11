@@ -10,6 +10,8 @@ export type WaitingApproval = {
   workflowName: string;
   executionId: string;
   startedAt: string | number | null;
+  authorization: string | null;
+  question: string | null;
 };
 
 export class ApprovalsFormatError extends Error {}
@@ -50,7 +52,11 @@ export function parseWaitingApprovals(
   value: unknown,
   workflow: ApprovalWorkflow,
 ) {
-  const parsed = parseExecutionList(value, { includeResultText: false });
+  const parsed = parseExecutionList(value, {
+    includeResultText: false,
+    includeAuthorization: true,
+    includeWaitingQuestion: true,
+  });
   const unreadable = parsed.droppedEntries > 0 || parsed.diagnostics.length > 0;
   const approvals: WaitingApproval[] = [];
   if (!unreadable) {
@@ -65,6 +71,11 @@ export function parseWaitingApprovals(
         workflowName: workflow.name,
         executionId: execution.executionId,
         startedAt: execution.startedAt,
+        authorization: execution.authorization,
+        question:
+          execution.actions?.find(
+            (action) => action.status === "WAITING" && action.waitingQuestion,
+          )?.waitingQuestion ?? null,
       });
     }
   }
