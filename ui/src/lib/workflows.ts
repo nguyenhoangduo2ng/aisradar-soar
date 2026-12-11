@@ -65,7 +65,11 @@ export function getLegacyWorkflowUrl(id: string): string | null {
     return null;
   }
 
-  const configuredUrl = process.env.NEXT_PUBLIC_LEGACY_UI_URL ?? "http://127.0.0.1:3001";
+  const configuredUrl = process.env.NEXT_PUBLIC_LEGACY_UI_URL ?? "";
+  if (!configuredUrl) {
+    return `/workflows/${encodeURIComponent(id)}`;
+  }
+
   try {
     const url = new URL(configuredUrl);
     if (

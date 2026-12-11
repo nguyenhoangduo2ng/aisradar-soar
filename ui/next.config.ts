@@ -1,9 +1,14 @@
 import type { NextConfig } from "next";
 
-const backendUrl = (process.env.BACKEND_URL || "http://127.0.0.1:5001").replace(/\/+$/, "");
-const isDevelopment = process.env.NODE_ENV !== "production";
+const isProduction = process.env.NODE_ENV === "production";
+const backendUrl = (
+  process.env.BACKEND_URL ||
+  (isProduction ? "http://shuffle-backend:5001" : "http://127.0.0.1:5001")
+).replace(/\/+$/, "");
+const isDevelopment = !isProduction;
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   async rewrites() {
     return [
       {
@@ -20,13 +25,16 @@ const nextConfig: NextConfig = {
     const scriptPolicy = isDevelopment
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
       : "script-src 'self' 'unsafe-inline'";
+    const policyHeader = isProduction
+      ? "Content-Security-Policy"
+      : "Content-Security-Policy-Report-Only";
 
     return [
       {
         source: "/:path*",
         headers: [
           {
-            key: "Content-Security-Policy-Report-Only",
+            key: policyHeader,
             value: [
               "default-src 'self'",
               "connect-src 'self'",
