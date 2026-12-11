@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Puzzle,
+  Settings,
   ShieldCheck,
   Webhook,
   X,
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const isTriggersPage = pathname === "/triggers";
   const isApprovalsPage = pathname === "/approvals";
   const isAppsPage = pathname.startsWith("/apps");
+  const isSettingsPage = pathname.startsWith("/settings");
   const isDashboardPage = pathname === "/dashboard" || pathname === "/";
 
   async function signOut() {
@@ -169,6 +171,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Puzzle aria-hidden="true" className={`size-[18px] ${isAppsPage ? "text-primary" : ""}`} />
             {t("appsTitle")}
           </Link>
+          <Link
+            href="/settings"
+            aria-current={isSettingsPage ? "page" : undefined}
+            onClick={() => setMobileNavOpen(false)}
+            className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isSettingsPage ? "bg-sidebar-accent text-sidebar-foreground" : "text-muted-foreground hover:bg-sidebar-accent"
+            }`}
+          >
+            <Settings aria-hidden="true" className={`size-[18px] ${isSettingsPage ? "text-primary" : ""}`} />
+            {t("settingsTitle")}
+          </Link>
         </div>
 
         <div className="mt-auto border-t border-sidebar-border p-4">
@@ -223,6 +236,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     ? t("approvalsTitle")
                     : isAppsPage
                       ? t("appsTitle")
+                      : isSettingsPage
+                        ? t("settingsTitle")
                     : t("dashboardTitle")}
             </h1>
             <p className="hidden text-xs text-muted-foreground sm:block">{t("appName")}</p>
