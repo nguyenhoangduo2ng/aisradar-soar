@@ -23,6 +23,7 @@ import {
   formatDuration,
   isExecutionRunning,
   parseExecutionList,
+  redactResultText,
   type WorkflowExecution,
 } from "@/lib/executions";
 import { useLocale } from "@/lib/i18n";
@@ -92,10 +93,12 @@ function StatusBadge({ status }: { status: string }) {
 function WorkflowDialog({
   open,
   onOpenChange,
+  labelledBy,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  labelledBy: string;
   children: React.ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -115,7 +118,7 @@ function WorkflowDialog({
   return (
     <dialog
       ref={dialogRef}
-      aria-labelledby="run-workflow-title"
+      aria-labelledby={labelledBy}
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/50"
       onCancel={(event) => {
         event.preventDefault();
@@ -140,6 +143,7 @@ export function ExecutionsPage({
   const [attempt, setAttempt] = useState(0);
   const [page, setPage] = useState<PageState>({ status: "loading" });
   const [runDialogOpen, setRunDialogOpen] = useState(false);
+  const [abortDialogOpen, setAbortDialogOpen] = useState(false);
   const [argumentJson, setArgumentJson] = useState("");
   const [runError, setRunError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
@@ -386,20 +390,13 @@ export function ExecutionsPage({
     ) {
       return;
     }
-    const confirmed = window.confirm(
-      `${t("cancelExecutionConfirmation")} ${page.workflowName}`,
-    );
-    if (!confirmed) {
-      return;
-    }
-
     setCanceling(true);
     setCancelError(null);
     try {
       const { response, payload } = await fetchApiPayload(
         `/api/v1/workflows/${encodeURIComponent(workflowId)}/executions/${encodeURIComponent(selectedExecution.executionId)}/abort`,
         {
-          method: "GET",
+          method: "POST",
           headers: { Accept: "application/json" },
         },
       );
@@ -475,6 +472,13 @@ export function ExecutionsPage({
           <p className="mt-1 truncate text-sm text-muted-foreground">{page.workflowName}</p>
         </div>
         <div className="flex gap-2">
+          <Link
+            href={`/workflows/${encodeURIComponent(workflowId)}`}
+            prefetch={false}
+            className="inline-flex items-center rounded-md px-3 text-sm font-medium text-primary hover:underline"
+          >
+            {t("openWorkflowEditor")}
+          </Link>
           {!executionId && page.hasWorkflowName && (
             <Button
               type="button"
@@ -525,7 +529,10 @@ export function ExecutionsPage({
                 type="button"
                 variant="destructive"
                 disabled={canceling}
-                onClick={() => void cancelExecution()}
+                onClick={() => {
+                  setCancelError(null);
+                  setAbortDialogOpen(true);
+                }}
               >
                 <Square aria-hidden="true" />
                 {canceling ? t("cancelingExecution") : t("cancelExecution")}
@@ -563,7 +570,9 @@ export function ExecutionsPage({
                   ) : (
                     <div className="space-y-3">
                       {selectedExecution.actions.map((action, index) => {
-                        const result = action.resultText === null ? null : formatResult(action.resultText);
+                        const result = action.resultText === null
+                          ? null
+                          : formatResult(redactResultText(action.resultText));
                         return (
                           <article key={`${index}-${action.name ?? "action"}`} className="rounded-lg border border-border p-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -649,6 +658,7 @@ export function ExecutionsPage({
 
       <WorkflowDialog
         open={runDialogOpen}
+        labelledBy="run-workflow-title"
         onOpenChange={(open) => {
           if (!running) {
             setRunDialogOpen(open);
@@ -698,6 +708,47 @@ export function ExecutionsPage({
             </Button>
           </div>
         </form>
+      </WorkflowDialog>
+      <WorkflowDialog
+        open={abortDialogOpen}
+        labelledBy="abort-execution-title"
+        onOpenChange={(open) => {
+          if (!canceling) {
+            setAbortDialogOpen(open);
+          }
+        }}
+      >
+        <div className="space-y-2 border-b border-border p-6">
+          <h2 id="abort-execution-title" className="text-lg font-semibold">
+            {t("executionAbortTitle")}
+          </h2>
+          <p className="text-sm text-muted-foreground">{page.workflowName}</p>
+          <p className="break-all font-mono text-sm">{executionId}</p>
+          <p className="text-sm text-destructive">{t("executionAbortWarning")}</p>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-border p-4">
+          <Button
+            type="button"
+            variant="outline"
+            autoFocus
+            disabled={canceling}
+            onClick={() => setAbortDialogOpen(false)}
+          >
+            {t("cancel")}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={canceling}
+            onClick={() => {
+              setAbortDialogOpen(false);
+              void cancelExecution();
+            }}
+          >
+            <Square aria-hidden="true" />
+            {canceling ? t("cancelingExecution") : t("cancelExecution")}
+          </Button>
+        </div>
       </WorkflowDialog>
     </div>
   );

@@ -62,6 +62,50 @@ function resultText(value: unknown): string | null {
   return serialized ?? String(value);
 }
 
+const SENSITIVE_RESULT_KEYS = new Set([
+  "password",
+  "passwd",
+  "secret",
+  "token",
+  "api_key",
+  "apikey",
+  "authorization",
+  "cookie",
+  "private_key",
+  "access_token",
+  "refresh_token",
+]);
+
+function redactJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(redactJsonValue);
+  }
+  if (!isRecord(value)) {
+    return value;
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([key, nestedValue]) => [
+      key,
+      SENSITIVE_RESULT_KEYS.has(key.toLowerCase())
+        ? "[REDACTED]"
+        : redactJsonValue(nestedValue),
+    ]),
+  );
+}
+
+export function redactResultText(text: string): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(text) as unknown;
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return text;
+    }
+    throw error;
+  }
+  return JSON.stringify(redactJsonValue(value)) ?? text;
+}
+
 function waitingQuestion(value: unknown): string | null {
   let result = value;
   if (typeof result === "string") {
