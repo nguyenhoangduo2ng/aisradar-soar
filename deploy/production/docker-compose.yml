@@ -25,7 +25,7 @@ services:
       - aisradar-internal
 
   aisradar-gateway:
-    image: nginx:1.27-alpine
+    image: nginx:1.29-alpine
     ports:
       - "${AISRADAR_BIND_IP:-127.0.0.1}:${AISRADAR_HTTP_PORT:-8080}:80"
     volumes:
