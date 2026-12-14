@@ -1,0 +1,11 @@
+# Giới hạn cổng debug của stack Shuffle về loopback.
+# Dung tu thu muc goc repo:
+#   docker compose -f docker-compose.yml -f deploy/hybrid/docker-compose.loopback.yml up -d frontend backend
+services:
+  frontend:
+    ports: !override
+      - "127.0.0.1:3001:80"
+      - "127.0.0.1:3443:443"
+  backend:
+    ports: !override
+      - "127.0.0.1:5001:5001"
