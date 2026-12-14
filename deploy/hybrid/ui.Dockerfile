@@ -11,6 +11,8 @@ COPY src ./src
 COPY package.json next-env.d.ts next.config.ts postcss.config.mjs tsconfig.json ./
 ARG BACKEND_URL=http://shuffle-backend:5001
 ENV BACKEND_URL=${BACKEND_URL}
+ARG NEXT_PUBLIC_LEGACY_EDITOR_URL=
+ENV NEXT_PUBLIC_LEGACY_EDITOR_URL=${NEXT_PUBLIC_LEGACY_EDITOR_URL}
 RUN npm run build
 
 FROM node:24-alpine AS runner
