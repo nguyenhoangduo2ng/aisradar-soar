@@ -23,7 +23,9 @@ import { EXECUTION_ID_PATTERN } from "@/lib/executions";
 import {
   getLegacyEditorUrl,
   getWorkflowTimestamp,
+  parseWorkflowTags,
   parseWorkflows,
+  WORKFLOW_ID_PATTERN,
   WorkflowsFormatError,
   type WorkflowRecord,
 } from "@/lib/workflows";
@@ -114,8 +116,11 @@ export function WorkflowsPanel() {
   const [sortBy, setSortBy] = useState<"name" | "updated">("name");
   const [createOpen, setCreateOpen] = useState(false);
   const [workflowName, setWorkflowName] = useState("");
+  const [workflowDescription, setWorkflowDescription] = useState("");
+  const [workflowTagsText, setWorkflowTagsText] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const createRequestRef = useRef(false);
   const [deleteTarget, setDeleteTarget] = useState<WorkflowRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -203,13 +208,51 @@ export function WorkflowsPanel() {
     setAttempt((value) => value + 1);
   }
 
+  function resetCreateForm() {
+    setWorkflowName("");
+    setWorkflowDescription("");
+    setWorkflowTagsText("");
+    setCreateError(null);
+  }
+
+  function setCreateDialogOpen(open: boolean) {
+    if (open) {
+      resetCreateForm();
+      setCreateOpen(true);
+    } else if (!createRequestRef.current) {
+      resetCreateForm();
+      setCreateOpen(false);
+    }
+  }
+
   async function createWorkflow(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = workflowName.trim();
-    if (!name || creating) {
+    if (createRequestRef.current) {
+      return;
+    }
+    if (!name) {
+      setCreateError(t("workflowNameRequired"));
+      return;
+    }
+    if (Array.from(name).length > 120) {
+      setCreateError(t("workflowNameTooLong"));
+      return;
+    }
+    if (Array.from(workflowDescription).length > 500) {
+      setCreateError(t("workflowDescriptionTooLong"));
       return;
     }
 
+    const parsedTags = parseWorkflowTags(workflowTagsText, locale);
+    if (parsedTags.error) {
+      setCreateError(
+        parsedTags.error === "empty" ? t("workflowTagEmpty") : t("workflowTagDuplicate"),
+      );
+      return;
+    }
+
+    createRequestRef.current = true;
     setCreating(true);
     setCreateError(null);
     try {
@@ -221,8 +264,8 @@ export function WorkflowsPanel() {
         },
         body: JSON.stringify({
           name,
-          description: "",
-          tags: [],
+          description: workflowDescription,
+          tags: parsedTags.tags,
           blogpost: "",
           status: "test",
           default_return_value: "",
@@ -237,12 +280,24 @@ export function WorkflowsPanel() {
         setCreateError(getApiMessage(isRecord(payload) ? payload : null) ?? t("workflowCreateFailed"));
         return;
       }
+      const id =
+        isRecord(payload) && typeof payload.id === "string" && WORKFLOW_ID_PATTERN.test(payload.id)
+          ? payload.id
+          : null;
+      if (!id) {
+        setCreateError(t("workflowCreateMissingId"));
+        refresh();
+        return;
+      }
+
+      createRequestRef.current = false;
+      resetCreateForm();
       setCreateOpen(false);
-      setWorkflowName("");
-      refresh();
+      router.push(`/workflows/${id}`);
     } catch {
       setCreateError(t("requestFailed"));
     } finally {
+      createRequestRef.current = false;
       setCreating(false);
     }
   }
@@ -276,11 +331,11 @@ export function WorkflowsPanel() {
     }
   }
 
-  if (state.status === "loading") {
+  if (state.status === "loading" && !createOpen) {
     return <WorkflowsSkeleton label={t("workflowListLoading")} />;
   }
 
-  if (state.status === "error") {
+  if (state.status === "error" && !createOpen) {
     return (
       <section role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-6">
         <p className="text-sm font-medium text-destructive">
@@ -307,9 +362,7 @@ export function WorkflowsPanel() {
           <Button
             type="button"
             onClick={() => {
-              setWorkflowName("");
-              setCreateError(null);
-              setCreateOpen(true);
+              setCreateDialogOpen(true);
             }}
           >
             <Plus aria-hidden="true" />
@@ -317,7 +370,7 @@ export function WorkflowsPanel() {
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
-          {state.droppedEntries > 0 && (
+          {state.status === "ready" && state.droppedEntries > 0 && (
             <p className="text-sm text-muted-foreground">
               {t("droppedWorkflowEntries")}: {state.droppedEntries}
             </p>
@@ -507,7 +560,7 @@ export function WorkflowsPanel() {
 
       <WorkflowDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={setCreateDialogOpen}
         labelledBy="create-workflow-title"
       >
         <form onSubmit={(event) => void createWorkflow(event)}>
@@ -517,26 +570,72 @@ export function WorkflowsPanel() {
             </h2>
             <p className="text-sm text-muted-foreground">{t("createWorkflowDescription")}</p>
           </div>
-          <div className="space-y-2 p-6">
-            <label htmlFor="workflow-name" className="text-sm font-medium">
-              {t("workflowName")}
-            </label>
-            <Input
-              id="workflow-name"
-              autoFocus
-              maxLength={120}
-              required
-              value={workflowName}
-              placeholder={t("workflowNamePlaceholder")}
-              onChange={(event) => setWorkflowName(event.target.value)}
-            />
+          <div className="space-y-4 p-6">
+            <div className="space-y-2">
+              <label htmlFor="workflow-name" className="text-sm font-medium">
+                {t("workflowName")}
+              </label>
+              <Input
+                id="workflow-name"
+                autoFocus
+                maxLength={120}
+                required
+                disabled={creating}
+                value={workflowName}
+                placeholder={t("workflowNamePlaceholder")}
+                onChange={(event) => {
+                  setWorkflowName(event.target.value);
+                  setCreateError(null);
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="workflow-description" className="text-sm font-medium">
+                {t("workflowDescriptionLabel")}
+              </label>
+              <textarea
+                id="workflow-description"
+                className="min-h-20 w-full rounded-lg border border-input bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                maxLength={500}
+                value={workflowDescription}
+                disabled={creating}
+                onChange={(event) => {
+                  setWorkflowDescription(event.target.value);
+                  setCreateError(null);
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="workflow-tags" className="text-sm font-medium">
+                {t("workflowTags")}
+              </label>
+              <textarea
+                id="workflow-tags"
+                className="min-h-20 w-full rounded-lg border border-input bg-background p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                value={workflowTagsText}
+                disabled={creating}
+                onChange={(event) => {
+                  setWorkflowTagsText(event.target.value);
+                  setCreateError(null);
+                }}
+                aria-describedby="workflow-create-tags-help"
+              />
+              <p id="workflow-create-tags-help" className="text-xs text-muted-foreground">
+                {t("workflowTagsHelp")}
+              </p>
+            </div>
             {createError && <p role="alert" className="text-sm text-destructive">{createError}</p>}
           </div>
           <div className="flex justify-end gap-2 border-t border-border p-4">
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={creating}
+              onClick={() => setCreateDialogOpen(false)}
+            >
               {t("cancel")}
             </Button>
-            <Button type="submit" disabled={creating || workflowName.trim().length === 0}>
+            <Button type="submit" disabled={creating}>
               {creating ? t("creatingWorkflow") : t("createWorkflow")}
             </Button>
           </div>

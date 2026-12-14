@@ -6,6 +6,27 @@ export type WorkflowRecord = {
   updatedAt?: string | number;
 };
 
+export const WORKFLOW_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+export type WorkflowTagsValidationError = "empty" | "duplicate";
+
+export function parseWorkflowTags(
+  tagsText: string,
+  locale: string,
+): { tags: string[]; error?: never } | { tags?: never; error: WorkflowTagsValidationError } {
+  const tags = tagsText === "" ? [] : tagsText.split(/\r?\n/).map((tag) => tag.trim());
+  if (tags.some((tag) => !tag)) {
+    return { error: "empty" };
+  }
+
+  const normalizedTags = tags.map((tag) => tag.toLocaleLowerCase(locale));
+  if (new Set(normalizedTags).size !== normalizedTags.length) {
+    return { error: "duplicate" };
+  }
+
+  return { tags };
+}
+
 export class WorkflowsFormatError extends Error {}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -61,7 +82,7 @@ export function getWorkflowTimestamp(value: string | number | undefined): number
 }
 
 export function getLegacyEditorUrl(id: string): string | null {
-  if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
+  if (!WORKFLOW_ID_PATTERN.test(id)) {
     return null;
   }
 

@@ -12,7 +12,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { fetchApiPayload, getApiMessage } from "@/lib/api";
 import { EXECUTION_ID_PATTERN } from "@/lib/executions";
 import { useLocale } from "@/lib/i18n";
-import { getLegacyEditorUrl, getWorkflowTimestamp } from "@/lib/workflows";
+import {
+  getLegacyEditorUrl,
+  getWorkflowTimestamp,
+  parseWorkflowTags,
+} from "@/lib/workflows";
 
 const GRAPH_KEYS = ["actions", "triggers", "branches"] as const;
 type GraphKey = (typeof GRAPH_KEYS)[number];
@@ -261,16 +265,14 @@ export function WorkflowOverviewPage({ workflowId }: { workflowId: string }) {
       return;
     }
 
-    const tags = tagsText === "" ? [] : tagsText.split(/\r?\n/).map((tag) => tag.trim());
-    if (tags.some((tag) => !tag)) {
-      setValidationError(t("workflowTagEmpty"));
+    const parsedTags = parseWorkflowTags(tagsText, locale);
+    if (parsedTags.error) {
+      setValidationError(
+        parsedTags.error === "empty" ? t("workflowTagEmpty") : t("workflowTagDuplicate"),
+      );
       return;
     }
-    const normalizedTags = tags.map((tag) => tag.toLocaleLowerCase(locale));
-    if (new Set(normalizedTags).size !== normalizedTags.length) {
-      setValidationError(t("workflowTagDuplicate"));
-      return;
-    }
+    const tags = parsedTags.tags;
 
     const displayedGraph = getGraphArrays(page.workflow.raw);
     if (!displayedGraph) {
