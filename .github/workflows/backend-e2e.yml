@@ -42,7 +42,7 @@
 #          ping: ${{ vars.SHUFFLE_INTEGRATION_REMOTE_HOST }}
 #
 #      - name: Set up Go
-#        uses: actions/setup-go@v5
+#        uses: actions/setup-go@v7
 #        with:
 #          go-version-file: backend/go-app/go.mod
 #          cache-dependency-path: backend/go-app/go.sum
@@ -183,7 +183,7 @@ jobs:
           ping: ${{ vars.SHUFFLE_INTEGRATION_REMOTE_HOST }}
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: backend/go-app/go.mod
           cache-dependency-path: backend/go-app/go.sum
