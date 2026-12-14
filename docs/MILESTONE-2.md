@@ -18,7 +18,7 @@ Các endpoint và payload dưới đây chỉ là **dự kiến theo mã nguồn
 - Danh sách dùng `GET /api/v1/workflows`; chỉ bắt buộc `id` và `name` dạng chuỗi. Bản ghi thiếu trường bắt buộc bị bỏ và đếm; trường tùy chọn được kiểm kiểu, trường lạ bị bỏ qua.
 - Tìm theo tên; bộ lọc status/tag và sắp xếp ngày sửa chỉ xuất hiện khi có dữ liệu phù hợp. Workflow cũ dùng `updated_at` theo giây ([Workflows2.jsx:6315](../frontend/src/views/Workflows2.jsx#L6315)).
 - Tạo workflow trống bằng payload dự kiến ở trên; xóa có xác nhận tên, nút hủy được focus mặc định. Sau thao tác tải lại danh sách.
-- Nút mở editor chỉ hiện với ID hợp lệ và URL UI cũ hợp lệ; mở tab mới. Mặc định `NEXT_PUBLIC_LEGACY_UI_URL` là `http://127.0.0.1:3001`.
+- Nút mở editor chỉ hiện với ID hợp lệ và URL UI cũ hợp lệ; mở tab mới. Mặc định `NEXT_PUBLIC_LEGACY_EDITOR_URL` là `http://127.0.0.1:3001`.
 - `/dev/api-shape` thêm `typeof` cho từng trường trong `workflows[0]`, không xuất giá trị.
 - Không sao chép component ARTEX.
 
@@ -26,4 +26,4 @@ Các endpoint và payload dưới đây chỉ là **dự kiến theo mã nguồn
 
 - Chưa xác minh endpoint, payload và phản hồi trên backend runtime hiện tại, đặc biệt do độ lệch phiên bản backend.
 - Chưa kiểm thử thao tác tạo/xóa hoặc link editor trong trình duyệt/phiên đăng nhập thật.
-- Chưa xác minh `NEXT_PUBLIC_LEGACY_UI_URL` khi đóng gói; cần cấu hình UI cũ/proxy cùng origin theo kế hoạch.
+- Chưa xác minh `NEXT_PUBLIC_LEGACY_EDITOR_URL` khi đóng gói; cần cấu hình UI cũ/proxy cùng origin theo kế hoạch.
