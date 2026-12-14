@@ -19,7 +19,7 @@ Môi trường: Ubuntu (WSL2) trên Windows 11, Docker Desktop. Chạy mọi l�
 - TUYỆT ĐỐI không chạy: docker compose down -v, docker system prune, rm -rf trên shuffle-database hoặc volume.
 
 ## Quy tắc bắt buộc
-1. Chỉ làm trên nhánh feat/ui-revamp. Chỉ được commit. KHÔNG git push, force push, đổi remote, xóa nhánh hoặc tag.
+1. Chỉ làm trên nhánh feat/* tách từ main, không làm trực tiếp trên main. Chỉ được commit. KHÔNG git push, force push, đổi remote, xóa nhánh hoặc tag.
 2. Mỗi phiên một mục tiêu. Việc lớn: đọc, lập kế hoạch, rồi DỪNG chờ tôi gõ "duyệt". Chưa có "duyệt" thì không sửa file.
 3. Không sửa mã upstream (backend/, functions/, frontend/, shuffle-apps/) nếu tôi chưa cho phép rõ ràng.
 4. Không ghi secret, API key, mật khẩu, token vào file, log hay commit. Không in nội dung .env thật. .env đang được git theo dõi nên không thêm giá trị bí mật vào đó.
