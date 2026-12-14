@@ -477,7 +477,7 @@ export function ExecutionsPage({
             prefetch={false}
             className="inline-flex items-center rounded-md px-3 text-sm font-medium text-primary hover:underline"
           >
-            {t("openWorkflowEditor")}
+            {t("workflowOverviewTitle")}
           </Link>
           {!executionId && page.hasWorkflowName && (
             <Button

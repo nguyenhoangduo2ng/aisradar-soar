@@ -21,7 +21,7 @@ import { fetchApiPayload, getApiMessage } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 import { EXECUTION_ID_PATTERN } from "@/lib/executions";
 import {
-  getLegacyWorkflowUrl,
+  getLegacyEditorUrl,
   getWorkflowTimestamp,
   parseWorkflows,
   WorkflowsFormatError,
@@ -408,14 +408,21 @@ export function WorkflowsPanel() {
               </TableHeader>
               <TableBody>
                 {filteredWorkflows.map((workflow, index) => {
-                  const editorUrl = getLegacyWorkflowUrl(workflow.id);
+                  const editorUrl = getLegacyEditorUrl(workflow.id);
                   const timestamp = getWorkflowTimestamp(workflow.updatedAt);
                   return (
                     <TableRow key={`${workflow.id}-${index}`}>
                       <TableCell className="max-w-[360px] font-medium">
-                        <span className="block truncate">
-                          {displayText(workflow.name)}
-                        </span>
+                        {EXECUTION_ID_PATTERN.test(workflow.id) ? (
+                          <Link
+                            href={`/workflows/${encodeURIComponent(workflow.id)}`}
+                            className="block truncate text-primary hover:underline"
+                          >
+                            {displayText(workflow.name)}
+                          </Link>
+                        ) : (
+                          <span className="block truncate">{displayText(workflow.name)}</span>
+                        )}
                       </TableCell>
                       {statusOptions.length > 0 && (
                         <TableCell className="max-w-[180px]">
