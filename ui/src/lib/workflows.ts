@@ -60,14 +60,14 @@ export function getWorkflowTimestamp(value: string | number | undefined): number
   return null;
 }
 
-export function getLegacyWorkflowUrl(id: string): string | null {
+export function getLegacyEditorUrl(id: string): string | null {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) {
     return null;
   }
 
-  const configuredUrl = process.env.NEXT_PUBLIC_LEGACY_UI_URL ?? "";
+  const configuredUrl = process.env.NEXT_PUBLIC_LEGACY_EDITOR_URL ?? "";
   if (!configuredUrl) {
-    return `/workflows/${encodeURIComponent(id)}`;
+    return null;
   }
 
   try {
