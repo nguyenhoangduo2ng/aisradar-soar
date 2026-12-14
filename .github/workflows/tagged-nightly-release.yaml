@@ -71,7 +71,7 @@ jobs:
 
       - name: Ghcr Build and push
         id: docker_build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         env:
           BUILDX_NO_DEFAULT_LOAD: true
         with:
