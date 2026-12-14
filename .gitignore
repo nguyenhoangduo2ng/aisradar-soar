@@ -34,3 +34,9 @@ shuffle-database/rca_enabled.conf
 # AISRadar: runtime data (khong commit)
 shuffle-database/*
 !shuffle-database/README.md
+
+# Runtime data of Shuffle, never commit
+shuffle-files/
+deploy/production/.env
+*.pem
+*.key
