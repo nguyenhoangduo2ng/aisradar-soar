@@ -92,7 +92,7 @@ services:
       - aisradar-internal
 
   shuffle-opensearch:
-    image: opensearchproject/opensearch:3.2.0@sha256:23297b8d8545e129dd58c254ed08d786dc552410ba772983ad2af31048d2f04b
+    image: opensearchproject/opensearch:3.10.0@sha256:02d6d6e40c820ae08233b60540aa5d3d9364d64e2dc724e38d6c8c794879b2a0
     hostname: shuffle-opensearch
     environment:
       OPENSEARCH_JAVA_OPTS: -Xms3072m -Xmx3072m
